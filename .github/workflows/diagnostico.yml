@@ -1,4 +1,4 @@
-name: Diagnostico ATOMS3 Lite seguro
+name: Diagnostico ATOMS3 Lite DIO80
 on:
   workflow_dispatch:
   push:
@@ -30,11 +30,21 @@ jobs:
           test -s "$B/bootloader.bin"
           test -s "$B/partitions.bin"
           test -s "$BOOTAPP"
-          python -m esptool --chip esp32s3 merge_bin --flash_mode qio --flash_freq 80m --flash_size 8MB \
+          python -m esptool --chip esp32s3 merge_bin --flash_mode dio --flash_freq 80m --flash_size 8MB \
             -o IWAGUMI_DIAGNOSTICO_ATOMS3LITE.bin \
             0x0 "$B/bootloader.bin" 0x8000 "$B/partitions.bin" 0xe000 "$BOOTAPP" 0x10000 "$B/firmware.bin"
+      - name: Verificar cabecera DIO 80MHz 8MB
+        run: |
+          python - <<'PY'
+          path='IWAGUMI_DIAGNOSTICO_ATOMS3LITE.bin'
+          with open(path,'rb') as f:
+              header=f.read(4)
+          print('Cabecera generada:',header.hex(' '))
+          assert header[0]==0xE9 and header[2]==0x02 and header[3]==0x3F, f'Cabecera errónea: {header.hex()}'
+          print('Correcta: DIO, 80MHz, 8MB; coinciden los parámetros con el respaldo original.')
+          PY
       - uses: actions/upload-artifact@v4
         with:
-          name: IWAGUMI_DIAGNOSTICO_ATOMS3LITE
+          name: IWAGUMI_DIAGNOSTICO_DIO80_ATOMS3LITE
           path: IWAGUMI_DIAGNOSTICO_ATOMS3LITE.bin
           retention-days: 15
