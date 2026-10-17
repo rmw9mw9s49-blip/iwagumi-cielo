@@ -1,0 +1,116 @@
+name: IWAGUMI CIELO v8 EXPERIMENTAL Chihiros 10s y AUTO seguro
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "firmware_v8/**"
+      - "chihiros_experimental/chihiros_protocol.h"
+      - "src/ui_v8.h"
+      - "src/schedule_core.h"
+      - "platformio_v8.ini"
+      - ".github/workflows/cielo_v8.yml"
+
+jobs:
+  construir:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 35
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v8
+        with:
+          python-version: "3.11"
+      - name: Instalar PlatformIO y esptool
+        run: python -m pip install "platformio==6.1.18" "esptool==4.8.1"
+      - name: Comprobar editor y JavaScript
+        run: |
+          python - <<'PY'
+          import re
+          from pathlib import Path
+          hdr=Path("src/ui_v8.h").read_text()
+          start=hdr.index("<!doctype html>")
+          end=hdr.index(")IWAGUMI_UI",start)
+          html=hdr[start:end]
+          script=re.search(r'<script>([\s\S]*?)</script>',html)
+          assert script, "No JavaScript en el panel"
+          Path("/tmp/iwagumi_v8.js").write_text(script.group(1))
+          Path("/tmp/iwagumi_v8.html").write_text(html)
+          required=["pointTimeDirect","momentChips","simPhysical","simTimeInput","manualDim","simDim","wifiMessage","forgetWifi","quickSync","simToAuto","simRealStart","simRealStop","sim24Chart","simColorTimeline","simulator","reapplyBtn","txInfo","txNote","chTestStart","chTestStop","chTestStatus","chTestStats"]
+          for name in required:
+            assert 'id="'+name+'"' in html, "Falta control "+name
+          assert "/api/wifi/forget" in html
+          assert "/api/demo/start" in html and "/api/demo/stop" in html
+          assert "/api/reapply" in html
+          assert "/api/chihiros/start" in html and "/api/chihiros/stop" in html
+          assert "data-tab=\"simulator\"" in html
+          print("HTML completo:",len(html),"bytes. Controles principales presentes.")
+          PY
+          node --check /tmp/iwagumi_v8.js
+          node - <<'JS'
+          const fs=require('fs'),vm=require('vm');
+          let source=fs.readFileSync('/tmp/iwagumi_v8.js','utf8').replace(/init\(\);\s*$/,'');
+          const context={location:{protocol:'file:',search:''},console};
+          vm.createContext(context);
+          vm.runInContext(source+`
+            if(DEFAULT.length!==28)throw Error('No hay 28 momentos');
+            if(timeToMinute('22:10')!==1330)throw Error('Selector de hora');
+            if(!evaluate(900).on)throw Error('Amanecer');
+            if(!evaluate(1330).on || evaluate(1330).brightness!==30)throw Error('Atardecer');
+            if(evaluate(1380).brightness!==1)throw Error('Luna');
+            if(evaluate(100).on)throw Error('Apagado nocturno');
+            if(estimatedHex(255,0,0,10)===rgbHex(25,0,0))throw Error('Estimacion visual debe ser distinta de la multiplicacion simple');
+            console.log('OK: 28 momentos, editor, curva y estimacion RGB');
+          `,context);
+          JS
+          cp /tmp/iwagumi_v8.html IWAGUMI_CIELO_V8_DEMO.html
+      - name: Comprobar curva 28 puntos
+        run: |
+          g++ -std=c++11 -Isrc test/test_schedule.cpp -o /tmp/test_curve
+          /tmp/test_curve
+      - name: Compilar firmware completo
+        run: python -m platformio run -c platformio_v8.ini -e cielo_v8
+      - name: Crear imagen DIO80 con bootloader correcto
+        shell: bash
+        run: |
+          set -euo pipefail
+          B=".pio/build/cielo_v8"
+          BOOTAPP="$HOME/.platformio/packages/framework-arduinoespressif32/tools/partitions/boot_app0.bin"
+          python -m esptool --chip esp32s3 merge_bin \
+            --flash_mode dio --flash_freq 80m --flash_size 8MB \
+            -o IWAGUMI_CIELO_V8_WIFI_SEGURO_DIO80.bin \
+            0x0 "$B/bootloader.bin" \
+            0x8000 "$B/partitions.bin" \
+            0xe000 "$BOOTAPP" \
+            0x10000 "$B/firmware.bin"
+      - name: Verificar imagen y medidas de seguridad
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          img=Path("IWAGUMI_CIELO_V8_WIFI_SEGURO_DIO80.bin").read_bytes()
+          assert img[:4]==bytes.fromhex("e9 03 02 3f"),img[:4].hex()
+          code=Path("firmware_v8/main.cpp").read_text()
+          for x in ("WIFI_CONNECT_TIMEOUT_MS=15000","void forgetWifi()","void switchToLocalOnly()","void beginHomeWifi()","FULL_DEMO_MS=120000UL","void startFullDemo()","void stopFullDemo()","void tickFullDemo(uint32_t now)","if(!clockValid()){delay(10);return;}","writeFrame(POWER_ON)","void reapplyCurrent()","txFrames++","BLEAdvertisedDevice *cachedDevice","void chihirosTick(uint32_t now)","void chihirosStart()","void chihirosStop()","chRestorePending=preferences.getBool"):
+            assert x in code,x
+          assert 'preferences.putString("wifiSsid"' not in code, "No guardar claves de router antes de probar"
+          a=code.index("void applyState(const LightState &desired){")
+          b=code.index("void setup(){",a)
+          apply=code[a:b]
+          assert apply.index("if(!needsOff && !starting") < apply.index("if(!connectBackground())"),"No conectar cuando el RGB no cambia"
+          assert 'if(client && client->isConnected())client->disconnect();' in apply,"BLE debe cerrarse tras el lote"
+          assert 'writeColor(desired)' in apply and 'writeBrightness(desired.brightness)' in apply
+          assert 'wifiSsid=preferences.getString("wifiSsid"' not in code, "No cargar redes antiguas al iniciar"
+          assert 'preferences.putBool("chAutoRestore",true)' in code,"Chihiros debe recuperar AUTO tras reboot"
+          assert 'chihirosTick(now);' in code
+          assert code.index("chihirosTick(now);") < code.index("if(!clockValid()){delay(10);return;}")
+          assert 'if(!clockValid() || web.arg("confirm")!="daytime"' in code
+          print("Imagen validada, DIO80, BLE Chihiros temporal con AUTO persistente; bytes",len(img))
+          PY
+      - name: Guardar archivo para instalacion
+        uses: actions/upload-artifact@v4
+        with:
+          name: IWAGUMI_CIELO_V8_WIFI_SEGURO_DIO80
+          path: |
+            IWAGUMI_CIELO_V8_WIFI_SEGURO_DIO80.bin
+            IWAGUMI_CIELO_V8_DEMO.html
+          retention-days: 15
