@@ -22,7 +22,20 @@ int main(){
   assert(f[7]==89); // Byte reservado 0x5A
   assert(!encodeManualChannel(3,50,id,f));
   assert(!encodeManualChannel(RED,101,id,f));
-  std::puts("OK: 3 canales RGB, XOR, secuencia, bytes reservados");
+  // Confirmar tramas de modo: no escribir estas ordenes en la luz en este test.
+  uint8_t modeFrame[MODE_FRAME_SIZE]={};
+  uint16_t modeId=0x20;
+  assert(encodeMode(0x0b,modeId,modeFrame));
+  assert(modeFrame[0]==0x5a && modeFrame[2]==0x08 && modeFrame[5]==0x05);
+  assert(modeFrame[6]==0x0b && modeFrame[7]==0xff && modeFrame[8]==0xff);
+  assert(modeFrame[9]==checksumMode(modeFrame));
+  assert(encodeMode(0x12,modeId,modeFrame));
+  assert(modeFrame[6]==0x12 && modeFrame[9]==checksumMode(modeFrame));
+  assert(encodeMode(0x03,modeId,modeFrame));
+  assert(modeFrame[6]==0x03 && modeFrame[9]==checksumMode(modeFrame));
+  assert(!encodeMode(0x05,modeId,modeFrame)); // reset prohibido
+  assert(!encodeMode(0x28,modeId,modeFrame)); // borrar escena prohibido
+  std::puts("OK: 3 canales RGB, XOR, secuencia, modo manual y restauracion AUTO sin reset");
   std::puts("SIN BLE: no se han enviado comandos a ninguna Chihiros.");
   return 0;
 }
