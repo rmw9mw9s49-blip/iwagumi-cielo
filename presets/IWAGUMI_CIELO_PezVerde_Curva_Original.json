@@ -1,0 +1,202 @@
+{
+  "name": "Curva original IWAGUMI CIELO - 28 puntos",
+  "version": 3.1,
+  "points": [
+    {
+      "minute": 870,
+      "r": 255,
+      "g": 180,
+      "b": 156,
+      "brightness": 0
+    },
+    {
+      "minute": 875,
+      "r": 255,
+      "g": 175,
+      "b": 155,
+      "brightness": 2
+    },
+    {
+      "minute": 885,
+      "r": 255,
+      "g": 180,
+      "b": 150,
+      "brightness": 4
+    },
+    {
+      "minute": 895,
+      "r": 255,
+      "g": 188,
+      "b": 160,
+      "brightness": 7
+    },
+    {
+      "minute": 905,
+      "r": 255,
+      "g": 198,
+      "b": 175,
+      "brightness": 10
+    },
+    {
+      "minute": 915,
+      "r": 250,
+      "g": 218,
+      "b": 202,
+      "brightness": 14
+    },
+    {
+      "minute": 925,
+      "r": 246,
+      "g": 230,
+      "b": 218,
+      "brightness": 18
+    },
+    {
+      "minute": 935,
+      "r": 240,
+      "g": 238,
+      "b": 230,
+      "brightness": 20
+    },
+    {
+      "minute": 945,
+      "r": 240,
+      "g": 238,
+      "b": 230,
+      "brightness": 20
+    },
+    {
+      "minute": 1270,
+      "r": 240,
+      "g": 238,
+      "b": 230,
+      "brightness": 20
+    },
+    {
+      "minute": 1290,
+      "r": 246,
+      "g": 232,
+      "b": 214,
+      "brightness": 21
+    },
+    {
+      "minute": 1305,
+      "r": 252,
+      "g": 220,
+      "b": 182,
+      "brightness": 23
+    },
+    {
+      "minute": 1310,
+      "r": 255,
+      "g": 209,
+      "b": 155,
+      "brightness": 24
+    },
+    {
+      "minute": 1320,
+      "r": 255,
+      "g": 190,
+      "b": 115,
+      "brightness": 26
+    },
+    {
+      "minute": 1330,
+      "r": 255,
+      "g": 160,
+      "b": 40,
+      "brightness": 30
+    },
+    {
+      "minute": 1340,
+      "r": 255,
+      "g": 160,
+      "b": 40,
+      "brightness": 27
+    },
+    {
+      "minute": 1350,
+      "r": 255,
+      "g": 148,
+      "b": 38,
+      "brightness": 23
+    },
+    {
+      "minute": 1360,
+      "r": 255,
+      "g": 130,
+      "b": 38,
+      "brightness": 17
+    },
+    {
+      "minute": 1365,
+      "r": 255,
+      "g": 115,
+      "b": 36,
+      "brightness": 13
+    },
+    {
+      "minute": 1370,
+      "r": 255,
+      "g": 94,
+      "b": 36,
+      "brightness": 9
+    },
+    {
+      "minute": 1375,
+      "r": 255,
+      "g": 72,
+      "b": 36,
+      "brightness": 5
+    },
+    {
+      "minute": 1377,
+      "r": 218,
+      "g": 112,
+      "b": 80,
+      "brightness": 4
+    },
+    {
+      "minute": 1379,
+      "r": 155,
+      "g": 142,
+      "b": 160,
+      "brightness": 2
+    },
+    {
+      "minute": 1380,
+      "r": 130,
+      "g": 156,
+      "b": 187,
+      "brightness": 1
+    },
+    {
+      "minute": 1390,
+      "r": 130,
+      "g": 156,
+      "b": 187,
+      "brightness": 1
+    },
+    {
+      "minute": 1430,
+      "r": 130,
+      "g": 156,
+      "b": 187,
+      "brightness": 1
+    },
+    {
+      "minute": 1439,
+      "r": 130,
+      "g": 156,
+      "b": 187,
+      "brightness": 1
+    },
+    {
+      "minute": 1440,
+      "r": 130,
+      "g": 156,
+      "b": 187,
+      "brightness": 0
+    }
+  ]
+}
