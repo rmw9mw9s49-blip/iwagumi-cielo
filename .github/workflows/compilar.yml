@@ -1,0 +1,55 @@
+name: Compilar IWAGUMI ATOMS3 Lite
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "src/**"
+      - "platformio.ini"
+      - ".github/workflows/compilar.yml"
+
+jobs:
+  compilar:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 40
+    permissions:
+      contents: read
+    steps:
+      - name: Obtener código
+        uses: actions/checkout@v4
+      - name: Preparar Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Instalar herramientas
+        run: python -m pip install "platformio==6.1.18" "esptool==4.8.1"
+      - name: Comprobar amanecer, dorado y luna
+        run: |
+          g++ -std=c++11 -Isrc test/test_schedule.cpp -o /tmp/test_luz
+          /tmp/test_luz
+      - name: Compilar para ESP32-S3
+        run: python -m platformio run -e atoms3lite
+      - name: Generar firmware combinado
+        shell: bash
+        run: |
+          set -euo pipefail
+          B=".pio/build/atoms3lite"
+          BOOTAPP="$HOME/.platformio/packages/framework-arduinoespressif32/tools/partitions/boot_app0.bin"
+          test -s "$B/firmware.bin"
+          test -s "$B/bootloader.bin"
+          test -s "$B/partitions.bin"
+          test -s "$BOOTAPP"
+          python -m esptool --chip esp32s3 merge_bin \
+            --flash_mode qio --flash_freq 80m --flash_size 8MB \
+            -o IWAGUMI_ATOMS3LITE_COMPLETO.bin \
+            0x0 "$B/bootloader.bin" \
+            0x8000 "$B/partitions.bin" \
+            0xe000 "$BOOTAPP" \
+            0x10000 "$B/firmware.bin"
+          test -s IWAGUMI_ATOMS3LITE_COMPLETO.bin
+      - name: Guardar firmware instalable
+        uses: actions/upload-artifact@v4
+        with:
+          name: IWAGUMI_ATOMS3LITE_LISTO_PARA_GRABAR
+          path: IWAGUMI_ATOMS3LITE_COMPLETO.bin
+          retention-days: 15
