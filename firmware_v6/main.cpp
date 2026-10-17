@@ -214,6 +214,57 @@ void setManual(){
   manualMode=true;manualUntil=millis()+(fromSimulator?PREVIEW_DURATION_MS:30000);lastTick=0;
   web.send(200,"text/plain",fromSimulator?"Vista fisica de 20 segundos; despues AUTO.":"Prueba manual activada durante 30 segundos.");
 }
+
+void startFullDemo(){
+  if(!authorized())return;
+  if(!clockValid()||secondOfDay()<(uint32_t)cieloSchedulePoints[0].minute*60UL||secondOfDay()>=23UL*3600UL){
+    web.send(403,"text/plain; charset=utf-8","Demostracion fisica solo de 14:30 a 23:00 (hora real), por el descanso de los peces.");return;
+  }
+  if(!bleConnected()){web.send(503,"text/plain; charset=utf-8","Primero conecta Pez Verde por Bluetooth.");return;}
+  if(fullDemoRunning){web.send(409,"text/plain","Ya se esta reproduciendo la curva.");return;}
+  if(!web.hasArg("points")){web.send(400,"text/plain","Falta la curva que quieres probar.");return;}
+  size_t count=0;
+  if(!parseCurve(web.arg("points"),fullDemoCurve,count)){
+    web.send(400,"text/plain; charset=utf-8","Curva de simulacion invalida.");return;
+  }
+  fullDemoCount=count;
+  manualMode=false;
+  fullDemoRunning=true;
+  fullDemoStarted=millis();
+  fullDemoMinute=0;
+  fullDemoMessage="Reproduciendo 24 h en 120 s (noche comprimida)";
+  lastTick=0;
+  Serial.println("[DEMO] Comienza recorrido fisico de 24 horas");
+  web.send(200,"text/plain; charset=utf-8","Demostracion de toda la curva iniciada: 120 segundos. Puedes detenerla en cualquier momento.");
+}
+void stopFullDemo(){
+  if(!authorized())return;
+  fullDemoRunning=false;
+  fullDemoMessage="Detenida; programacion normal";
+  lastTick=0;
+  web.send(200,"text/plain; charset=utf-8","Demostracion detenida. Restaurando AUTO.");
+}
+void tickFullDemo(uint32_t now){
+  if(!fullDemoRunning)return;
+  uint32_t elapsed=now-fullDemoStarted;
+  if(elapsed>=FULL_DEMO_MS){
+    fullDemoRunning=false;fullDemoMessage="Completada; programacion normal";
+    lastTick=0;Serial.println("[DEMO] Fin. Volviendo a AUTO");return;
+  }
+  if(!bleConnected()){
+    fullDemoRunning=false;fullDemoMessage="Bluetooth perdido; demostracion detenida";
+    lastTick=0;return;
+  }
+  // 00:00-14:30: 4 s de oscuridad; tramo iluminado 112 s; cierre: 4 s.
+  if(elapsed<4000UL){fullDemoMinute=0;}
+  else if(elapsed>=116000UL){fullDemoMinute=1440;}
+  else {fullDemoMinute=870+(uint32_t)(elapsed-4000UL)*570UL/112000UL;}
+  if(lastTick==0||now-lastTick>=750UL){
+    lastTick=now;
+    if(fullDemoMinute>=1440)applyState({0,0,0,0,false});
+    else applyState(evaluateSchedule(fullDemoCurve,fullDemoCount,fullDemoMinute*60UL));
+  }
+}
 void startWeb(){
   web.on("/",HTTP_GET,[](){if(!authorized())return;web.send_P(200,"text/html; charset=utf-8",UI_HTML);});
   web.on("/api/status",HTTP_GET,status);
@@ -223,6 +274,8 @@ void startWeb(){
   web.on("/api/clock",HTTP_POST,setClock);
   web.on("/api/wifi",HTTP_POST,setWifi);
   web.on("/api/wifi/forget",HTTP_POST,forgetWifi);
+  web.on("/api/demo/start",HTTP_POST,startFullDemo);
+  web.on("/api/demo/stop",HTTP_POST,stopFullDemo);
   web.onNotFound([](){if(!authorized())return;web.send(404,"text/plain","No encontrado");});
   web.begin();
 }
@@ -359,6 +412,7 @@ void loop(){
     led(0,9,4);
     if(!connectBackground())led(16,7,0);
   }
+  if(fullDemoRunning){tickFullDemo(now);delay(7);return;}
   if(manualMode && (int32_t)(millis()-manualUntil)>=0){manualMode=false;lastTick=0;}
   if(now-lastTick>=SEND_INTERVAL_MS || lastTick==0){
     lastTick=now;
