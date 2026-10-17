@@ -21,6 +21,7 @@
 #include <sys/time.h>
 #include <esp32-hal-rgb-led.h>
 #include "../src/schedule_core.h"
+#include "../chihiros_experimental/chihiros_protocol.h"
 #include "../src/ui_v8.h"
 
 static const char *AP_NAME="Iwagumi-RGB";
@@ -65,10 +66,24 @@ uint32_t wifiAttemptStart=0;
 String wifiStatus="Solo red local; router desactivado al reiniciar";
 uint32_t lastBleAttempt=0,lastTick=0,lastSent=0,lastWifiAttempt=0,manualUntil=0;
 String wifiSsid,wifiPass,bleError="Sin sincronizar hora",fwError="OK";
+// CHIHIROS EXPERIMENTAL: no automatizar horarios, solo ensayo diurno 7 pasos.
+// Una marca persistente fuerza recuperar AUTO tras cualquier reinicio.
+BLEClient *chClient=nullptr;
+BLEAdvertisedDevice *chTarget=nullptr;
+BLERemoteCharacteristic *chTx=nullptr;
+enum ChPhase:uint8_t{CH_IDLE,CH_RAMP,CH_RESTORE};
+ChPhase chPhase=CH_IDLE;
+uint32_t chLastStep=0,chRetryAfter=0;
+uint8_t chStep=0;
+uint16_t chMessageId=0x0030;
+bool chRestorePending=false;
+String chStatus="Prueba Chihiros aun no iniciada";
+uint32_t chWriteFrames=0,chFailures=0;
 void switchToLocalOnly();
 void beginHomeWifi();
 bool connectBackground();
 void applyState(const LightState &desired);
+void chihirosTick(uint32_t now);
 
 void led(uint8_t r,uint8_t g,uint8_t b){neopixelWrite(35,r,g,b);}
 bool clockValid(){return time(nullptr)>1780000000;}
@@ -134,6 +149,9 @@ void status(){
   s+=",\"txFrames\":"+String(txFrames)+",\"txBatches\":"+String(txBatches);
   s+=",\"txAge\":"+String(lastTxAt?(millis()-lastTxAt)/1000:0)+",\"txStatus\":\""+txStatus+"\"";
   s+=",\"bleFailures\":"+String(bleFailures);
+  s+=",\"chStatus\":\""+chStatus+"\"";
+  s+=",\"chActive\":"+boolStr(chPhase!=CH_IDLE || chRestorePending);
+  s+=",\"chFrames\":"+String(chWriteFrames)+",\"chFailures\":"+String(chFailures);
   s+=",\"rgb\":["+String(lastState.r)+","+String(lastState.g)+","+String(lastState.b)+"]";
   s+=",\"brightness\":"+String(lastState.brightness);
   s+=",\"points\":\""+serializeCurve()+"\"}";
@@ -153,7 +171,9 @@ void saveCurve(){
 void resetCurve(){
   if(!authorized())return;
   preferences.remove("curve31");
-  loadCurve();lastTick=0;
+  loadCurve();
+  chRestorePending=preferences.getBool("chAutoRestore",false);
+  if(chRestorePending){chPhase=CH_RESTORE;chStatus="Reinicio detectado: recuperar AUTO Chihiros";}lastTick=0;
   web.send(200,"text/plain","Restaurados los 28 puntos de la curva original.");
 }
 void setClock(){
@@ -281,6 +301,28 @@ void tickFullDemo(uint32_t now){
     else applyState(evaluateSchedule(fullDemoCurve,fullDemoCount,fullDemoMinute*60UL));
   }
 }
+// EXPLICIT opt-in and daylight gate. No Chihiros command may start from AUTO.
+void chihirosStart(){
+  if(!authorized())return;
+  if(!clockValid() || web.arg("confirm")!="daytime" || secondOfDay()<870UL*60UL || secondOfDay()>=1365UL*60UL){
+    web.send(403,"text/plain; charset=utf-8","Prueba Chihiros solo 14:30-22:45 (hora real sincronizada).");return;
+  }
+  if(chPhase!=CH_IDLE || chRestorePending || fullDemoRunning || manualMode){
+    web.send(409,"text/plain; charset=utf-8","Otra prueba activa; espera hasta que termine o restaura AUTO.");return;
+  }
+  chStep=0;chLastStep=0;chPhase=CH_RAMP;
+  chStatus="Prueba de 7 pasos pendiente de conexion";
+  web.send(200,"text/plain; charset=utf-8","Prueba de 7 pasos iniciada. Chihiros vuelve sola a AUTO en unos 12 segundos.");
+}
+void chihirosStop(){
+  if(!authorized())return;
+  if(chPhase==CH_IDLE && !chRestorePending){
+    web.send(200,"text/plain; charset=utf-8","Chihiros esta bajo su propio AUTO.");return;
+  }
+  chPhase=CH_RESTORE;chRetryAfter=0;
+  chStatus="Regreso inmediato a AUTO solicitado";
+  web.send(200,"text/plain; charset=utf-8","Recuperando programa AUTO de Chihiros.");
+}
 void startWeb(){
   web.on("/",HTTP_GET,[](){if(!authorized())return;web.send_P(200,"text/html; charset=utf-8",UI_HTML);});
   web.on("/api/status",HTTP_GET,status);
@@ -293,6 +335,8 @@ void startWeb(){
   web.on("/api/demo/start",HTTP_POST,startFullDemo);
   web.on("/api/demo/stop",HTTP_POST,stopFullDemo);
   web.on("/api/reapply",HTTP_POST,reapplyCurrent);
+  web.on("/api/chihiros/start",HTTP_POST,chihirosStart);
+  web.on("/api/chihiros/stop",HTTP_POST,chihirosStop);
   web.onNotFound([](){if(!authorized())return;web.send(404,"text/plain","No encontrado");});
   web.begin();
 }
@@ -404,6 +448,108 @@ void applyState(const LightState &desired){
     desired.r,desired.g,desired.b,desired.brightness,(unsigned long)txFrames);
 }
 
+
+void chDisconnect(){
+ if(chClient && chClient->isConnected())chClient->disconnect();
+ chTx=nullptr;
+}
+bool chConnect(){
+ if(!scanner)return false;
+ if(chClient && chClient->isConnected() && chTx)return true;
+ if(!chClient)chClient=BLEDevice::createClient();
+ if(!chClient){chStatus="Fallo: sin cliente BLE para Chihiros";return false;}
+ bool linked=false;
+ if(chTarget)linked=chClient->connect(chTarget);
+ if(!linked){
+  if(chTarget){delete chTarget;chTarget=nullptr;}
+  BLEScanResults results=scanner->start(4,false);
+  for(int i=0;i<results.getCount();i++){
+    BLEAdvertisedDevice dev=results.getDevice(i);
+    if(!dev.haveName())continue;
+    String name=String(dev.getName().c_str());
+    // Evita manejar accidentalmente luminarias de vecinos.
+    if(name!="DYSL60D1B0E18A7253")continue;
+    chTarget=new BLEAdvertisedDevice(dev);break;
+  }
+  scanner->clearResults();
+  if(!chTarget){chStatus="No se encuentra Chihiros DYSL60; cierra My Chihiros y nRF Connect";return false;}
+  linked=chClient->connect(chTarget);
+ }
+ if(!linked){chStatus="Chihiros visible pero no acepta conexion BLE";return false;}
+ BLERemoteService *service=chClient->getService(BLEUUID(iwagumi_chihiros::SERVICE_UUID));
+ chTx=service?service->getCharacteristic(BLEUUID(iwagumi_chihiros::WRITE_UUID)):nullptr;
+ if(!chTx || !chTx->canWrite()){chStatus="Chihiros RX no admite Write Request";chDisconnect();return false;}
+ return true;
+}
+bool chFrame(uint8_t *bytes,size_t len){
+ if(!chClient || !chClient->isConnected() || !chTx)return false;
+ chTx->writeValue(bytes,len,true); // Igual que nRF Connect: Write With Response.
+ delay(90); // Deja procesar la orden; el ACK GATT no confirma efecto fisico.
+ chWriteFrames++;return true;
+}
+bool chManual(uint8_t channel,uint8_t percent){
+ uint8_t frame[iwagumi_chihiros::FRAME_SIZE];
+ if(!iwagumi_chihiros::encodeManualChannel(channel,percent,chMessageId,frame))return false;
+ return chFrame(frame,sizeof(frame));
+}
+bool chAuto(){
+ uint8_t frame[iwagumi_chihiros::MODE_FRAME_SIZE];
+ if(!iwagumi_chihiros::encodeMode(0x03,chMessageId,frame))return false;
+ return chFrame(frame,sizeof(frame));
+}
+void chihirosTick(uint32_t now){
+ if(chPhase==CH_IDLE && chRestorePending)chPhase=CH_RESTORE;
+ if(chPhase==CH_IDLE)return;
+ // Restaurar AUTO incluso si ATOM reinicia y aun no tiene hora valida.
+ if(chPhase==CH_RESTORE){
+  if(chRetryAfter && (int32_t)(now-chRetryAfter)<0)return;
+  chRetryAfter=now+15000UL;
+  if(!chConnect() || !chAuto()){
+   chFailures++;chDisconnect();
+   chStatus="ERROR: AUTO no confirmado; reintentando cada 15 segundos";return;
+  }
+  chDisconnect();
+  chRestorePending=false;
+  preferences.remove("chAutoRestore");
+  chPhase=CH_IDLE;chStep=0;
+  chStatus="AUTO reenviado correctamente; comprobar luces en My Chihiros";
+  Serial.println("[CHIHIROS] AUTO enviado por BLE");
+  return;
+ }
+ // La rampa solo existe cuando el usuario pulsa el boton en horario seguro.
+ if(chPhase!=CH_RAMP)return;
+ if(!clockValid() || secondOfDay()<870UL*60UL || secondOfDay()>=1365UL*60UL){
+  chPhase=CH_RESTORE;chRetryAfter=0;return;
+ }
+ if(chLastStep && now-chLastStep<1200UL)return;
+ static const uint8_t levels[]={1,2,3,4,3,2,1};
+ if(chStep>=sizeof(levels)){
+  chPhase=CH_RESTORE;chRetryAfter=0;
+  chStatus="Fin de prueba; restaurando AUTO";return;
+ }
+ if(!chConnect()){
+  chFailures++;chPhase=chRestorePending?CH_RESTORE:CH_IDLE;chRetryAfter=0;
+  chStatus="No se puede conectar; Chihiros no modificada si era primera orden";
+  return;
+ }
+ // Marcar PERSISTENTEMENTE antes de la primera orden manual.
+ if(!chRestorePending){
+  preferences.putBool("chAutoRestore",true);chRestorePending=true;
+ }
+ bool sent=true;
+ if(chStep==0){
+  sent=chManual(1,0) && chManual(2,0); // Verde y azul apagados para probar rojo.
+ }
+ if(sent)sent=chManual(0,levels[chStep]);
+ chDisconnect(); // Un solo cliente activo: igual que Pez Verde V7.
+ if(!sent){
+  chFailures++;chStatus="Escritura BLE fallida; recuperando AUTO";
+  chPhase=CH_RESTORE;chRetryAfter=0;return;
+ }
+ chStatus="Probando rojo "+String(levels[chStep])+" %; "+String(chStep+1)+"/7";
+ chStep++;chLastStep=millis();
+ if(chStep>=sizeof(levels)){chPhase=CH_RESTORE;chRetryAfter=0;}
+}
 void setup(){
   Serial.begin(115200);delay(250);
   led(18,0,0);
@@ -451,6 +597,8 @@ void loop(){
     wifiStatus="Router desconectado; red local activa";
     wifiFailed=true;switchToLocalOnly();
   }
+  // Recuperar AUTO aun tras reinicio sin reloj. Nunca enviar manual de madrugada.
+  chihirosTick(now);
   // Seguridad: sin reloj NO se envian ordenes ni se busca conectar al fondo.
   if(!clockValid()){delay(10);return;}
   // No mantener un enlace BLE abierto y ocioso; conectar justo antes de enviar.
