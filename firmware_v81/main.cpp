@@ -228,9 +228,9 @@ void setManual(){
   if(web.arg("mode")=="auto"){
     manualMode=false;fullDemoRunning=false;lastTick=0;web.send(200,"text/plain","Modo automatico reanudado.");return;
   }
-  if(fullDemoRunning){web.send(409,"text/plain","Deten antes la demostracion completa.");return;}
-  if(!clockValid() || web.arg("confirm")!="daytime" || secondOfDay()<uint32_t(cieloSchedulePoints[0].minute)*60 || secondOfDay()>=23UL*3600){
-    web.send(403,"text/plain","Prueba manual limitada a 14:30-23:00 con reloj sincronizado.");return;
+  if(fullDemoRunning || chPhase!=CH_IDLE || chRestorePending){web.send(409,"text/plain","Deten antes la demostracion de 24h o prueba Chihiros.");return;}
+  if(!clockValid() || web.arg("confirm")!="daytime"){
+    web.send(403,"text/plain","Sincroniza la hora y confirma expresamente cada prueba real.");return;
   }
   if(!web.hasArg("r")||!web.hasArg("g")||!web.hasArg("b")||!web.hasArg("bright")){
     web.send(400,"text/plain","Faltan parametros.");return;
@@ -255,9 +255,10 @@ void reapplyCurrent(){
 }
 void startFullDemo(){
   if(!authorized())return;
-  if(!clockValid()||secondOfDay()<(uint32_t)cieloSchedulePoints[0].minute*60UL||secondOfDay()>=23UL*3600UL){
-    web.send(403,"text/plain; charset=utf-8","Demostracion fisica solo de 14:30 a 23:00 (hora real), por el descanso de los peces.");return;
+  if(!clockValid() || web.arg("confirm")!="anyhour"){
+    web.send(403,"text/plain; charset=utf-8","Sincroniza reloj y confirma una sola demostracion de 24h, tambien de noche.");return;
   }
+  if(chPhase!=CH_IDLE || chRestorePending){web.send(409,"text/plain","Chihiros esta en prueba; recupera AUTO antes.");return;}
   if(!bleLastOK && !connectBackground()){web.send(503,"text/plain; charset=utf-8","No se puede conectar ahora con Pez Verde.");return;}
   if(bleConnected()){client->disconnect();tx=nullptr;}
   if(fullDemoRunning){web.send(409,"text/plain","Ya se esta reproduciendo la curva.");return;}
@@ -304,15 +305,15 @@ void tickFullDemo(uint32_t now){
 // EXPLICIT opt-in and daylight gate. No Chihiros command may start from AUTO.
 void chihirosStart(){
   if(!authorized())return;
-  if(!clockValid() || web.arg("confirm")!="daytime" || secondOfDay()<870UL*60UL || secondOfDay()>=1365UL*60UL){
-    web.send(403,"text/plain; charset=utf-8","Prueba Chihiros solo 14:30-22:45 (hora real sincronizada).");return;
+  if(!clockValid() || web.arg("confirm")!="anyhour"){
+    web.send(403,"text/plain; charset=utf-8","Sincroniza hora y confirma prueba Chihiros puntual, incluso de noche.");return;
   }
   if(chPhase!=CH_IDLE || chRestorePending || fullDemoRunning || manualMode){
     web.send(409,"text/plain; charset=utf-8","Otra prueba activa; espera hasta que termine o restaura AUTO.");return;
   }
   chStep=0;chLastStep=0;chPhase=CH_RAMP;
-  chStatus="Prueba de 7 pasos pendiente de conexion";
-  web.send(200,"text/plain; charset=utf-8","Prueba de 7 pasos iniciada. Chihiros vuelve sola a AUTO en unos 12 segundos.");
+  chStatus="Prueba de 7 pasos sin limite horario; recuperara AUTO";
+  web.send(200,"text/plain; charset=utf-8","Prueba Chihiros iniciada a cualquier hora. Vuelve a AUTO en unos 12 segundos.");
 }
 void chihirosStop(){
   if(!authorized())return;
@@ -518,7 +519,7 @@ void chihirosTick(uint32_t now){
  }
  // La rampa solo existe cuando el usuario pulsa el boton en horario seguro.
  if(chPhase!=CH_RAMP)return;
- if(!clockValid() || secondOfDay()<870UL*60UL || secondOfDay()>=1365UL*60UL){
+ if(!clockValid()){
   chPhase=CH_RESTORE;chRetryAfter=0;return;
  }
  if(chLastStep && now-chLastStep<1200UL)return;
