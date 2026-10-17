@@ -1,6 +1,7 @@
 #pragma once
 // IWAGUMI CIELO: Chihiros WRGB II Slim - EN ESTUDIO, NO INSTALABLE.
 // Codificador de tramas, SIN transmisor BLE ni control de horarios.
+// Solo el ID de mensaje evita 0x5A; payload y checksum admiten 0x5A.
 // Inspirado en documentacion abierta:
 // https://github.com/TheMicDiet/chihiros-led-control/blob/main/docs/protocol.md
 #include <stdint.h>
@@ -30,10 +31,10 @@ inline bool encodeManualChannel(uint8_t channel,uint8_t percent,uint16_t &nextId
     out[0]=HEADER;out[1]=TRANSMIT;out[2]=0x07;
     out[3]=(uint8_t)(id>>8);out[4]=(uint8_t)id;
     out[5]=MANUAL;out[6]=channel;
-    // Algunas variantes historicas evitan 0x5A como byte de parametro.
-    out[7]=(percent==0x5A)?0x59:percent;
+    // El brillo se transmite VERBATIM: 90 es 0x5A y es legal.
+    out[7]=percent;
     out[8]=checksum(out);
-    if(out[8]!=HEADER)return true;
+    return true;
   }
   return false;
 }
@@ -54,7 +55,7 @@ inline bool encodeMode(uint8_t mode,uint16_t &nextId,uint8_t out[MODE_FRAME_SIZE
    out[3]=(uint8_t)(id>>8);out[4]=(uint8_t)id;
    out[5]=0x05;out[6]=mode;out[7]=0xff;out[8]=0xff;
    out[9]=checksumMode(out);
-   if(out[9]!=HEADER)return true;
+   return true;
  }
  return false;
 }
