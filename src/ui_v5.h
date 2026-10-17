@@ -55,6 +55,7 @@ const timeToMinute=s=>{const x=s.split(':').map(Number);return x.length===2&&x[0
 const hex2=x=>clamp(Math.round(x),0,255).toString(16).padStart(2,'0');
 const rgbHex=(r,g,b)=>`#${hex2(r)}${hex2(g)}${hex2(b)}`;
 const hexRGB=h=>[1,3,5].map(i=>parseInt(h.slice(i,i+2),16));
+const estimatedHex=(r,g,b,br)=>{const factor=Math.pow(clamp(br,0,100)/100,.6);return rgbHex(r*factor,g*factor,b*factor)};
 function fromArrays(a){return a.map(x=>({minute:x[0],r:x[1],g:x[2],b:x[3],brightness:x[4]}));}
 function parseCurve(s){return s.split(';').filter(Boolean).map(v=>v.split(',').map(Number)).map(([minute,r,g,b,brightness])=>({minute,r,g,b,brightness}));}
 function encodeCurve(){return points.map(p=>[p.minute,p.r,p.g,p.b,p.brightness].join(',')).join(';')}
@@ -81,22 +82,75 @@ function fillSliders(){const p=points[selected];$('pointSelect').innerHTML='';po
  range.addEventListener('input',e=>{const v=num(e.target.value);points[selected][k]=percentMode?Math.round(v*255/100):v;number.textContent=e.target.value+(percentMode?'%':'');updateGraphAndMeta();markChanged()});row.append(range);
  row.append(button('+','adjust',()=>changeChannel(k,1)));
  const number=document.createElement('span');number.className='number';number.style.color=c;number.textContent=percentMode?Math.round(p[k]*100/255)+'%':p[k];row.append(number);$('sliders').append(row)}
+ $('pointTimeDirect').value=timeString(p.minute);$('pointTimeDirect').disabled=(selected===points.length-1);
+ renderMomentChips();
  $('brightness').value=p.brightness;$('brightness').disabled=(selected===0||selected===points.length-1);$('brightnessText').textContent=p.brightness+' %';$('deletePoint').disabled=selected===0||selected===points.length-1;drawChart()}
 function updateGraphAndMeta(){$('pointmeta').textContent=`Punto ${selected+1} de ${points.length} · ${timeString(points[selected].minute)} · RGB ${points[selected].r}/${points[selected].g}/${points[selected].b}`;drawChart()}
 function button(t,cl,cb){const b=document.createElement('button');b.className=cl;b.textContent=t;b.type='button';b.addEventListener('click',cb);return b}
 function changeChannel(k,delta){const current=percentMode?Math.round(points[selected][k]*100/255):points[selected][k];const val=clamp(current+delta,0,percentMode?100:255);points[selected][k]=percentMode?Math.round(val*255/100):val;fillSliders();markChanged()}
-function selectedTime(t){const p=points[selected];const prev=selected?points[selected-1].minute+1:0,next=selected<points.length-1?points[selected+1].minute-1:1439;
- if(t<prev||t>next){showMessage(`Ese punto debe quedar entre ${timeString(prev)} y ${timeString(next)}.`);return;}p.minute=t;fillSliders();markChanged()}
-function showModal(title,inner,onOpen){$('modalTitle').textContent=title;$('modalBody').innerHTML=inner;$('modal').classList.add('on');onOpen?.()}
+
+function selectedTime(t){
+ const p=points[selected];
+ if(selected===points.length-1)return showMessage('El final 24:00 no se modifica.');
+ const prev=selected?points[selected-1].minute+1:0;
+ const next=points[selected+1].minute-1;
+ if(!Number.isInteger(t)||t<prev||t>next){
+   showMessage('Hora fuera del intervalo permitido: '+timeString(prev)+' — '+timeString(next));
+   fillSliders();return false;
+ }
+ p.minute=t;fillSliders();markChanged();return true;
+}
+function renderMomentChips(){
+ const strip=$('momentChips');if(!strip)return;
+ strip.innerHTML='';
+ points.forEach((p,i)=>{
+   const btn=document.createElement('button');btn.type='button';
+   btn.textContent=timeString(p.minute);btn.className=i===selected?'active':'';
+   btn.setAttribute('aria-label','Editar momento '+timeString(p.minute));
+   btn.onclick=()=>{selected=i;fillSliders()};
+   strip.appendChild(btn);
+ });
+}
+function showModal(title,inner,onOpen){
+ $('modalTitle').textContent=title;
+ $('modalBody').innerHTML=inner;
+ $('modal').classList.add('on');
+ onOpen?.();
+}
 function hideModal(){$('modal').classList.remove('on')}
-function openTimeModal(){if(selected===points.length-1){showMessage('El apagado de las 00:00 es fijo. Edita los puntos anteriores.');return;}showModal('Cambiar hora',`<div class="stack"><label>Hora del punto<input id="modalTime" type="time" value="${timeString(points[selected].minute)}"></label><button class="btn primary" id="modalApply">Actualizar</button></div>`,()=>{$('modalApply').onclick=()=>{const m=timeToMinute($('modalTime').value);if(Number.isNaN(m))return toastError('Hora inválida');selectedTime(m);hideModal()}})}
-function addPoint(){if(points.length>=MAX_POINTS)return showMessage('Máximo de 40 puntos.');let m=points[selected].minute+5;
- if(selected===points.length-1)m=points[selected-1].minute+Math.floor((points[selected].minute-points[selected-1].minute)/2);
- else m=Math.floor((points[selected].minute+points[selected+1].minute)/2);
- if(points.some(p=>p.minute===m))return showMessage('No hay sitio entre estos dos puntos; elige otro tramo.');
- const v=evaluate(m);const left=points[selected];const p={minute:m,r:v.r||left.r,g:v.g||left.g,b:v.b||left.b,brightness:clamp(Math.round(v.brightness)||10,0,100)};
- if(points.length===2&&p.brightness===0)p.brightness=10;points.push(p);points.sort((a,b)=>a.minute-b.minute);selected=points.findIndex(x=>x===p);fillSliders();markChanged();}
-function deletePoint(){if(selected===0||selected===points.length-1)return;points.splice(selected,1);selected=Math.min(selected,points.length-2);fillSliders();markChanged()}
+function openTimeModal(){
+ if(selected===points.length-1){showMessage('El apagado de 24:00 es fijo.');return;}
+ showModal('Cambiar hora del momento',`<div class="stack"><p class="muted">El momento debe quedar entre los anteriores y los siguientes.</p><label>Hora exacta<input id="modalTime" type="time" value="${timeString(points[selected].minute)}"></label><button class="btn primary" id="modalApply">Guardar hora</button></div>`,()=>{
+  $('modalApply').onclick=()=>{
+    const m=timeToMinute($('modalTime').value);
+    if(Number.isNaN(m))return showMessage('Hora inválida');
+    if(selectedTime(m))hideModal();
+  };
+ });
+}
+function addPoint(){
+ if(points.length>=MAX_POINTS)return showMessage('Máximo de 40 momentos.');
+ const desired=points[selected].minute<1439 ? Math.min(1439,points[selected].minute+5) : Math.max(points[0].minute+1,1435);
+ showModal('Añadir momento a la curva',`<div class="stack"><p class="muted">Elige la hora concreta. Calcularemos el color y brillo intermedios entre los momentos vecinos para que no haya saltos.</p><label>Hora nueva<input id="newTime" type="time" value="${timeString(desired)}"></label><button class="btn primary" id="createMoment">Añadir esta hora</button></div>`,()=>{
+  $('createMoment').onclick=()=>{
+    const minute=timeToMinute($('newTime').value);
+    if(!Number.isInteger(minute)||minute<=points[0].minute||minute>=1440||points.some(p=>p.minute===minute)){
+      showMessage('Elige una hora distinta, posterior al inicio y anterior a las 24:00.');return;
+    }
+    const interpolated=evaluate(minute);
+    const prev=points.filter(p=>p.minute<minute).at(-1);
+    const p={minute,r:interpolated.r||prev.r,g:interpolated.g||prev.g,b:interpolated.b||prev.b,brightness:Math.max(1,Math.round(interpolated.brightness))};
+    points.push(p);points.sort((a,b)=>a.minute-b.minute);
+    selected=points.indexOf(p);fillSliders();markChanged();hideModal();
+    showMessage('Momento añadido a las '+timeString(minute)+'. Ajusta sus valores y pulsa Guardar en ATOM.');
+  };
+ });
+}
+function deletePoint(){
+ if(selected===0||selected===points.length-1)return;
+ if(!confirm('¿Eliminar el momento '+timeString(points[selected].minute)+'?'))return;
+ points.splice(selected,1);selected=Math.min(selected,points.length-2);fillSliders();markChanged();
+}
 function tab(id){document.querySelectorAll('.tab').forEach(x=>x.classList.toggle('active',x.dataset.tab===id));document.querySelectorAll('.panel').forEach(x=>x.classList.toggle('active',x.id===id));if(id==='custom')requestAnimationFrame(drawChart);if(id==='auto')pollStatus();}
 function drawChart(){const can=$('graph');if(!can)return;const rect=can.getBoundingClientRect();if(rect.width<20)return;
  const dpr=Math.min(window.devicePixelRatio||1,2);can.width=Math.round(rect.width*dpr);can.height=Math.round(rect.height*dpr);let ctx=can.getContext('2d');ctx.scale(dpr,dpr);
@@ -137,7 +191,7 @@ async function pollStatus(){try{let d=DEMO?demoData():await(await fetch('/api/st
  $('clockSmall').textContent=clock;const timePart=clock.match(/(\d\d:\d\d:\d\d)/);$('liveClock').textContent=timePart?timePart[1]:'--:--:--';$('bleStat').textContent=d.ble?'Conectado':'Desconectado';$('ntpStat').textContent=d.clockValid?'Correcto':'Sin hora';$('wifiStat').textContent=d.wifi?'Conectada':'AP local';$('modeBadge').textContent=d.manual?'MANUAL':'AUTO';$('currentRGB').textContent=d.rgb.join(' / ')+' · Brillo '+(d.brightness??'?')+' %';$('previewdot').style.background=rgbHex(...d.rgb.map(x=>Math.round(x*(d.brightness||0)/100)));$('ipLabel').textContent='Dirección: '+d.ip;
  }catch(e){$('blePill').innerHTML='<span class="dot"></span>Sin conexión';$('clockSmall').textContent='ATOM desconectado';}}
 async function init(){document.querySelectorAll('.tab').forEach(e=>e.addEventListener('click',()=>tab(e.dataset.tab)));
- $('pointSelect').onchange=e=>{selected=Number(e.target.value);fillSliders()};$('brightness').oninput=e=>{points[selected].brightness=num(e.target.value);$('brightnessText').textContent=e.target.value+' %';updateGraphAndMeta();markChanged()};
+ $('pointSelect').onchange=e=>{selected=Number(e.target.value);fillSliders()};$('pointTimeDirect').onchange=e=>{const minute=timeToMinute(e.target.value);if(!Number.isNaN(minute))selectedTime(minute);else fillSliders()};$('brightness').oninput=e=>{points[selected].brightness=num(e.target.value);$('brightnessText').textContent=e.target.value+' %';updateGraphAndMeta();markChanged()};
  $('percentMode').onchange=e=>{percentMode=e.target.checked;fillSliders()};$('graph').addEventListener('click',graphClick);$('graph').addEventListener('keydown',e=>{if(e.key==='ArrowRight'||e.key==='ArrowLeft'){e.preventDefault();selected=clamp(selected+(e.key==='ArrowRight'?1:-1),0,points.length-1);fillSliders()}});
  $('editTime').onclick=openTimeModal;$('addPoint').onclick=addPoint;$('deletePoint').onclick=deletePoint;$('saveCurve').onclick=saveCurve;$('resetBtn').onclick=resetCurve;$('saveAs').onclick=saveAs;$('loadPreset').onclick=loadProfile;$('previewBtn').onclick=openSim;
  $('modalClose').onclick=hideModal;$('modal').onclick=e=>{if(e.target===$('modal'))hideModal()};
