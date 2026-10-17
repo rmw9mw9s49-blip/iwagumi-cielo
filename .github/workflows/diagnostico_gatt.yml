@@ -1,0 +1,48 @@
+name: Diagnostico GATT Pez Verde solo lectura
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "diagnostico_gatt/**"
+      - "platformio_gatt.ini"
+      - ".github/workflows/diagnostico_gatt.yml"
+jobs:
+  compilar:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 35
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: python -m pip install "platformio==6.1.18" "esptool==4.8.1"
+      - name: Compilar prueba GATT
+        run: python -m platformio run -c platformio_gatt.ini -e diagnostico_gatt
+      - name: Crear binario combinado DIO
+        shell: bash
+        run: |
+          set -euo pipefail
+          B=".pio/build/diagnostico_gatt"
+          BOOTAPP="$HOME/.platformio/packages/framework-arduinoespressif32/tools/partitions/boot_app0.bin"
+          test -s "$B/firmware.bin"
+          test -s "$B/bootloader.bin"
+          test -s "$B/partitions.bin"
+          test -s "$BOOTAPP"
+          python -m esptool --chip esp32s3 merge_bin --flash_mode dio --flash_freq 80m --flash_size 8MB \
+            -o IWAGUMI_PRUEBA_CONEXION_GATT_DIO80.bin \
+            0x0 "$B/bootloader.bin" 0x8000 "$B/partitions.bin" 0xe000 "$BOOTAPP" 0x10000 "$B/firmware.bin"
+      - name: Confirmar parametros de memoria original
+        run: |
+          python - <<'PY'
+          with open("IWAGUMI_PRUEBA_CONEXION_GATT_DIO80.bin","rb") as f:
+            header=f.read(4)
+          print("Cabecera:",header.hex(" "))
+          assert header == bytes.fromhex("e9 03 02 3f"), "Cabecera distinta de original DIO 80MHz 8MB"
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: IWAGUMI_PRUEBA_CONEXION_GATT_DIO80
+          path: IWAGUMI_PRUEBA_CONEXION_GATT_DIO80.bin
+          retention-days: 15
