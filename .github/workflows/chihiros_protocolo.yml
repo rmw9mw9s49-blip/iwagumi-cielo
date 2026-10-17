@@ -16,6 +16,10 @@ jobs:
         run: g++ -std=c++11 -Wall -Wextra -Werror -pedantic chihiros_experimental/test_protocol.cpp -o /tmp/chihiros_protocol_test
       - name: Verificar trama, checksum y contador
         run: /tmp/chihiros_protocol_test
+      - name: Compilar y verificar interpolador en segundos
+        run: |
+          g++ -std=c++11 -Wall -Wextra -Werror -pedantic chihiros_experimental/test_curve.cpp -o /tmp/chihiros_curve_test
+          /tmp/chihiros_curve_test
       - name: Comprobar aislamiento del firmware Pez Verde
         run: |
           test -f firmware_v7/main.cpp
