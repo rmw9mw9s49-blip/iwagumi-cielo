@@ -1,4 +1,4 @@
-name: Diagnostico BLE no invasivo ATOMS3
+name: Diagnostico BLE nombres ATOMS3
 on:
   workflow_dispatch:
   push:
@@ -31,18 +31,18 @@ jobs:
           test -s "$B/partitions.bin"
           test -s "$BOOTAPP"
           python -m esptool --chip esp32s3 merge_bin --flash_mode dio --flash_freq 80m --flash_size 8MB \
-            -o IWAGUMI_TEST_BLE_SEGURO_DIO80.bin \
+            -o IWAGUMI_BLE_NOMBRES_DIO80.bin \
             0x0 "$B/bootloader.bin" 0x8000 "$B/partitions.bin" 0xe000 "$BOOTAPP" 0x10000 "$B/firmware.bin"
       - name: Verificar modo flash contra firmware original
         run: |
           python - <<'PY'
-          with open("IWAGUMI_TEST_BLE_SEGURO_DIO80.bin","rb") as f:
+          with open("IWAGUMI_BLE_NOMBRES_DIO80.bin","rb") as f:
               header=f.read(4)
           print("Cabecera:",header.hex(" "))
           assert header==bytes.fromhex("e9 03 02 3f"), "Cabecera no coincide con backup original"
           PY
       - uses: actions/upload-artifact@v4
         with:
-          name: IWAGUMI_TEST_BLE_SEGURO_DIO80
-          path: IWAGUMI_TEST_BLE_SEGURO_DIO80.bin
+          name: IWAGUMI_BLE_NOMBRES_DIO80
+          path: IWAGUMI_BLE_NOMBRES_DIO80.bin
           retention-days: 15
