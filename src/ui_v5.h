@@ -139,7 +139,7 @@ function addPoint(){
     }
     const interpolated=evaluate(minute);
     const prev=points.filter(p=>p.minute<minute).at(-1);
-    const p={minute,r:interpolated.r||prev.r,g:interpolated.g||prev.g,b:interpolated.b||prev.b,brightness:Math.max(1,Math.round(interpolated.brightness))};
+    const p={minute,r:interpolated.r,g:interpolated.g,b:interpolated.b,brightness:Math.max(1,Math.round(interpolated.brightness))};
     points.push(p);points.sort((a,b)=>a.minute-b.minute);
     selected=points.indexOf(p);fillSliders();markChanged();hideModal();
     showMessage('Momento añadido a las '+timeString(minute)+'. Ajusta sus valores y pulsa Guardar en ATOM.');
@@ -152,17 +152,63 @@ function deletePoint(){
  points.splice(selected,1);selected=Math.min(selected,points.length-2);fillSliders();markChanged();
 }
 function tab(id){document.querySelectorAll('.tab').forEach(x=>x.classList.toggle('active',x.dataset.tab===id));document.querySelectorAll('.panel').forEach(x=>x.classList.toggle('active',x.id===id));if(id==='custom')requestAnimationFrame(drawChart);if(id==='auto')pollStatus();}
-function drawChart(){const can=$('graph');if(!can)return;const rect=can.getBoundingClientRect();if(rect.width<20)return;
- const dpr=Math.min(window.devicePixelRatio||1,2);can.width=Math.round(rect.width*dpr);can.height=Math.round(rect.height*dpr);let ctx=can.getContext('2d');ctx.scale(dpr,dpr);
+
+function drawChart(){
+ const can=$('graph');if(!can)return;
+ const rect=can.getBoundingClientRect();if(rect.width<20)return;
+ const dpr=Math.min(window.devicePixelRatio||1,2);can.width=Math.round(rect.width*dpr);can.height=Math.round(rect.height*dpr);
+ const ctx=can.getContext('2d');ctx.scale(dpr,dpr);
  const w=rect.width,h=rect.height,ml=36,mr=10,mt=9,mb=20,W=w-ml-mr,H=h-mt-mb;
- ctx.lineWidth=1;ctx.font='10px -apple-system,Arial';ctx.textBaseline='middle';for(let value=0;value<=100;value+=20){const y=mt+H*(1-value/100);ctx.strokeStyle='#3e4046';ctx.beginPath();ctx.moveTo(ml,y);ctx.lineTo(w-mr,y);ctx.stroke();ctx.fillStyle='#989aa3';ctx.textAlign='right';ctx.fillText(value,ml-7,y)}
- for(let hour=0;hour<=24;hour++){const x=ml+W*hour/24;ctx.strokeStyle=hour%4===0?'#4b4c52':'#34363a';ctx.beginPath();ctx.moveTo(x,mt);ctx.lineTo(x,mt+H);ctx.stroke()}
- const channels=[['r','#ff474e'],['g','#63ce51'],['b','#4289ff']];for(const [k,col] of channels){ctx.strokeStyle=col;ctx.lineWidth=2.35;ctx.beginPath();for(let i=0;i<=288;i++){const minute=i*5;const state=evaluate(minute);const v=(state.on?state[k]:0)/255*100;const x=ml+W*minute/1440,y=mt+H*(1-v/100);if(i===0)ctx.moveTo(x,y);else ctx.lineTo(x,y)}ctx.stroke()}
- // Linea independiente de brillo hardware 0–100 % (blanco, discontinua).
- ctx.save();ctx.strokeStyle='#f4e5be';ctx.lineWidth=2.7;ctx.setLineDash([5,4]);ctx.beginPath();for(let i=0;i<=288;i++){const minute=i*5;const v=evaluate(minute).brightness;const x=ml+W*minute/1440,y=mt+H*(1-v/100);if(i===0)ctx.moveTo(x,y);else ctx.lineTo(x,y)}ctx.stroke();ctx.restore();
- const p=points[selected];if(p){const x=ml+W*p.minute/1440;ctx.strokeStyle='#b9dfd2';ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(x,mt);ctx.lineTo(x,mt+H);ctx.stroke();for(const [k,col] of channels){const v=(p.brightness>0?p[k]:0)/255*100;ctx.beginPath();ctx.arc(x,mt+H*(1-v/100),4.5,0,Math.PI*2);ctx.fillStyle=col;ctx.fill();ctx.strokeStyle='#fff';ctx.lineWidth=1;ctx.stroke()}ctx.beginPath();ctx.arc(x,mt+H*(1-p.brightness/100),4.5,0,Math.PI*2);ctx.fillStyle='#f4e5be';ctx.fill();ctx.strokeStyle='#fff';ctx.stroke();const chip=$('timeChip');chip.textContent=timeString(p.minute);chip.style.left=clamp(x/w*100,15,85)+'%';}
- can.dataset.layout=JSON.stringify({ml,W,mt,H});}
-function graphClick(e){const cvs=$('graph'),lay=JSON.parse(cvs.dataset.layout||'{}');if(!lay.W)return;const x=e.clientX-cvs.getBoundingClientRect().left,minute=clamp(Math.round((x-lay.ml)/lay.W*1440),0,1440);let i=0,dist=1e9;points.forEach((p,j)=>{const d=Math.abs(p.minute-minute);if(d<dist){dist=d;i=j;}});selected=i;fillSliders()}
+ const t0=Math.floor(Math.min(840,points[0].minute)/60)*60,T=1440-t0;
+ const hourLabels=[];for(let minute=t0;minute<=1440;minute+=120)hourLabels.push(timeString(minute));
+ if(hourLabels.at(-1)!=='24:00')hourLabels.push('24:00');
+ $('graph').parentElement.parentElement.querySelector('.graphcaption').innerHTML=hourLabels.map(x=>'<span>'+x+'</span>').join('');
+ ctx.lineWidth=1;ctx.font='10px -apple-system,Arial';ctx.textBaseline='middle';
+ for(let value=0;value<=100;value+=20){
+  const y=mt+H*(1-value/100);ctx.strokeStyle='#3e4046';ctx.beginPath();ctx.moveTo(ml,y);ctx.lineTo(w-mr,y);ctx.stroke();
+  ctx.fillStyle='#989aa3';ctx.textAlign='right';ctx.fillText(value,ml-7,y);
+ }
+ for(let hour=Math.ceil(t0/60);hour<=24;hour++){
+   const x=ml+W*((hour*60-t0)/T);ctx.strokeStyle=hour%2===0?'#4b4c52':'#34363a';ctx.beginPath();ctx.moveTo(x,mt);ctx.lineTo(x,mt+H);ctx.stroke();
+ }
+ const channels=[['r','#ff474e'],['g','#63ce51'],['b','#4289ff']];
+ for(const [key,col] of channels){
+  ctx.strokeStyle=col;ctx.lineWidth=2.35;ctx.beginPath();
+  for(let i=0;i<=300;i++){
+   const minute=t0+T*i/300,state=evaluate(minute),value=(state.on?state[key]:0)/255*100;
+   const x=ml+W*i/300,y=mt+H*(1-value/100);
+   if(i===0)ctx.moveTo(x,y);else ctx.lineTo(x,y);
+  }
+  ctx.stroke();
+ }
+ ctx.save();ctx.strokeStyle='#f4e5be';ctx.lineWidth=2.7;ctx.setLineDash([5,4]);ctx.beginPath();
+ for(let i=0;i<=300;i++){
+  const minute=t0+T*i/300,val=evaluate(minute).brightness;
+  const x=ml+W*i/300,y=mt+H*(1-val/100);
+  if(i===0)ctx.moveTo(x,y);else ctx.lineTo(x,y);
+ }
+ ctx.stroke();ctx.restore();
+ const p=points[selected];
+ if(p){
+  const x=ml+W*(p.minute-t0)/T;
+  ctx.strokeStyle='#b9dfd2';ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(x,mt);ctx.lineTo(x,mt+H);ctx.stroke();
+  for(const [key,col] of channels){
+   const value=(p.brightness>0?p[key]:0)/255*100;
+   ctx.beginPath();ctx.arc(x,mt+H*(1-value/100),4.5,0,Math.PI*2);
+   ctx.fillStyle=col;ctx.fill();ctx.strokeStyle='#fff';ctx.lineWidth=1;ctx.stroke();
+  }
+  ctx.beginPath();ctx.arc(x,mt+H*(1-p.brightness/100),4.5,0,Math.PI*2);ctx.fillStyle='#f4e5be';ctx.fill();ctx.strokeStyle='#fff';ctx.stroke();
+  const chip=$('timeChip');chip.textContent=timeString(p.minute);chip.style.left=clamp(x/w*100,15,85)+'%';
+ }
+ can.dataset.layout=JSON.stringify({ml,W,t0,T});
+}
+function graphClick(e){
+ const cvs=$('graph'),lay=JSON.parse(cvs.dataset.layout||'{}');if(!lay.W)return;
+ const x=e.clientX-cvs.getBoundingClientRect().left;
+ const minute=clamp(Math.round(lay.t0+(x-lay.ml)/lay.W*lay.T),0,1440);
+ let i=0,dist=1e9;points.forEach((p,j)=>{const d=Math.abs(p.minute-minute);if(d<dist){dist=d;i=j}});
+ selected=i;fillSliders();
+}
 async function post(path,obj){if(DEMO)return 'Vista de demostración: los cambios solo afectan a esta vista.';const res=await fetch(path,{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams(obj)});const s=await res.text();if(!res.ok)throw Error(s);return s}
 async function saveCurve(){const err=validate(points);if(err)return showMessage(err);try{showMessage(await post('/api/save',{points:encodeCurve()}));setClean();}catch(e){toastError(e)}}
 async function resetCurve(){showModal('Restaurar propuesta','<p class="muted">Se recupera la curva inicial del fondo (no modifica la Chihiros). Para aplicarla al ATOM tendrás que pulsar Guardar.</p><div class="btnrow"><button id="cancelR" class="btn">Cancelar</button><button id="acceptR" class="btn primary">Restaurar</button></div>',()=>{$('cancelR').onclick=hideModal;$('acceptR').onclick=()=>{points=fromArrays(DEFAULT);selected=7;fillSliders();markChanged();hideModal()}})}
