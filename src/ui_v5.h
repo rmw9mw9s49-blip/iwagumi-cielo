@@ -281,17 +281,43 @@ async function quickSync(){
    await pollStatus();
  }catch(e){toastError(e)}
 }
-function wifiModal(){showModal('Wi-Fi y reloj',`<div class="stack"><p class="muted">El ESP32 necesita Wi-Fi 2,4 GHz para obtener la hora automáticamente tras reinicios. La contraseña no se envía a ninguna nube.</p><label>Nombre de tu red<input id="ssid" autocomplete="off" placeholder="Wi-Fi 2,4 GHz"></label><label>Contraseña<input id="password" type="password" autocomplete="new-password"></label><button id="sendWifi" class="btn primary">Guardar Wi-Fi y reiniciar</button><button id="syncTime" class="btn">Sincronizar hora con iPhone</button></div>`,()=>{$('sendWifi').onclick=async()=>{if(!confirm('El ATOM se reiniciará. ¿Continuar?'))return;try{showMessage(await post('/api/wifi',{ssid:$('ssid').value,password:$('password').value}));hideModal()}catch(e){toastError(e)}};$('syncTime').onclick=async()=>{try{showMessage(await post('/api/clock',{epoch:Math.floor(Date.now()/1000)}));hideModal()}catch(e){toastError(e)}}})}
+
+function wifiModal(){
+ showModal('Wi-Fi de casa (opcional)',`<div class="stack">
+  <p class="wifi-note">IWAGUMI CIELO funciona sin router. La Wi-Fi doméstica solo ayuda a recuperar la hora por Internet tras un corte. Si la conexión falla, la red Iwagumi-RGB debe regresar automáticamente en unos 15 segundos.</p>
+  <p class="muted">El ATOMS3 solo utiliza 2,4 GHz. Un mismo nombre para 2,4 y 5 GHz puede funcionar; comprueba la contraseña exacta y que haya una red 2,4 GHz compatible.</p>
+  <label>Nombre (SSID) del router<input id="ssid" autocomplete="off" placeholder="Red de casa, 2,4 GHz"></label>
+  <label>Contraseña del router<input id="password" type="password" autocomplete="new-password" placeholder="8 a 63 caracteres"></label>
+  <button id="sendWifi" class="btn primary">Conectar sin reiniciar el ATOM</button>
+  <button id="forgetWifi" class="btn warning">Olvidar red de casa y usar solo Iwagumi-RGB</button>
+  <button id="syncTime" class="btn">Sincronizar hora con iPhone</button>
+  <p class="muted">Al cambiar de canal, el iPhone puede desconectarse momentáneamente del ATOM. No se pierde la curva. Si falla la conexión, regresa a Ajustes → Wi-Fi y elige Iwagumi-RGB.</p>
+ </div>`,()=>{
+  $('sendWifi').onclick=async()=>{
+   const ssid=$('ssid').value.trim(),password=$('password').value;
+   if(!ssid||password.length<8||password.length>63){showMessage('Comprueba el nombre de red y la contraseña (8-63 caracteres).');return;}
+   if(!confirm('¿Intentar conectar al router? Conservaremos el control local; si falla, el ATOM volvera a Iwagumi-RGB.'))return;
+   try{showMessage(await post('/api/wifi',{ssid,password}));hideModal();}catch(e){toastError(e)}
+  };
+  $('forgetWifi').onclick=async()=>{
+   if(!confirm('¿Borrar solo los datos del router? Mantendremos la curva y la hora actual.'))return;
+   try{showMessage(await post('/api/wifi/forget',{}));hideModal();}catch(e){toastError(e)}
+  };
+  $('syncTime').onclick=async()=>{
+   try{showMessage(await post('/api/clock',{epoch:Math.floor(Date.now()/1000)}));hideModal();}catch(e){toastError(e)}
+  };
+ });
+}
 function demoData(){const d=new Date();return {ble:false,wifi:false,clockValid:true,clock:d.toLocaleString('es-ES'),ip:'Demo sin hardware',manual:false,rgb:[0,0,0],brightness:0,points:encodeCurve()}}
 async function pollStatus(){try{let d=DEMO?demoData():await(await fetch('/api/status',{cache:'no-store'})).json();statusData=d;const clock=d.clock||'Sin hora';$('blePill').innerHTML=`<span class="dot ${d.ble?'ok':''}"></span>${d.ble?'Bluetooth OK':'Bluetooth pendiente'}`;
- $('clockSmall').textContent=clock;const timePart=clock.match(/(\d\d:\d\d:\d\d)/);$('liveClock').textContent=timePart?timePart[1]:'--:--:--';$('bleStat').textContent=d.ble?'Conectado':'Desconectado';$('ntpStat').textContent=d.clockValid?'Correcto':'Sin hora';$('wifiStat').textContent=d.wifi?'Conectada':'AP local';$('modeBadge').textContent=d.manual?'MANUAL':'AUTO';$('currentRGB').textContent=d.rgb.join(' / ')+' · Brillo '+(d.brightness??'?')+' %';$('previewdot').style.background=rgbHex(...d.rgb.map(x=>Math.round(x*(d.brightness||0)/100)));$('ipLabel').textContent='Dirección: '+d.ip;
+ $('clockSmall').textContent=clock;const timePart=clock.match(/(\d\d:\d\d:\d\d)/);$('liveClock').textContent=timePart?timePart[1]:'--:--:--';$('bleStat').textContent=d.ble?'Conectado':'Desconectado';$('ntpStat').textContent=d.clockValid?'Correcto':'Sin hora';$('wifiStat').textContent=d.wifiConnecting?'Conectando':d.wifi?'Router OK':'Local';$('wifiMessage').textContent=d.wifiStatus||'Red Iwagumi-RGB disponible';$('modeBadge').textContent=d.manual?'VISTA FISICA / MANUAL':'AUTO';$('simLiveStatus').textContent=d.manual?'Vista fisica activa; vuelta a AUTO en '+(d.previewSeconds||'?')+' segundos.':'Vista fisica voluntaria: solo durante la luz diurna (14:30-23:00).';$('currentRGB').textContent=d.rgb.join(' / ')+' · Brillo '+(d.brightness??'?')+' %';$('previewdot').style.background=rgbHex(...d.rgb.map(x=>Math.round(x*(d.brightness||0)/100)));$('ipLabel').textContent='Dirección: '+d.ip;
  }catch(e){$('blePill').innerHTML='<span class="dot"></span>Sin conexión';$('clockSmall').textContent='ATOM desconectado';}}
 async function init(){document.querySelectorAll('.tab').forEach(e=>e.addEventListener('click',()=>tab(e.dataset.tab)));
  $('pointSelect').onchange=e=>{selected=Number(e.target.value);fillSliders()};$('pointTimeDirect').onchange=e=>{const minute=timeToMinute(e.target.value);if(!Number.isNaN(minute))selectedTime(minute);else fillSliders()};$('brightness').oninput=e=>{points[selected].brightness=num(e.target.value);$('brightnessText').textContent=e.target.value+' %';updateGraphAndMeta();markChanged()};
  $('percentMode').onchange=e=>{percentMode=e.target.checked;fillSliders()};$('graph').addEventListener('click',graphClick);$('graph').addEventListener('keydown',e=>{if(e.key==='ArrowRight'||e.key==='ArrowLeft'){e.preventDefault();selected=clamp(selected+(e.key==='ArrowRight'?1:-1),0,points.length-1);fillSliders()}});
  $('editTime').onclick=openTimeModal;$('addPoint').onclick=addPoint;$('deletePoint').onclick=deletePoint;$('saveCurve').onclick=saveCurve;$('resetBtn').onclick=resetCurve;$('saveAs').onclick=saveAs;$('loadPreset').onclick=loadProfile;$('previewBtn').onclick=openSim;
  $('modalClose').onclick=hideModal;$('modal').onclick=e=>{if(e.target===$('modal'))hideModal()};
- $('helpBtn').onclick=()=>showModal('Cómo funciona','<p class="muted">La gráfica muestra 3 curvas de COLOR RGB sin atenuar y la cuarta curva de BRILLO HARDWARE independiente (línea crema discontinua). Toca los puntos o selecciónalos en «Punto» y ajusta rojo, verde, azul, brillo real y hora. Se envían órdenes Bluetooth independientes para ambos parámetros.</p><p class="muted">La luna permanece del 23:00 al 00:00 al 1 % (pendiente de verificación física), luego se apaga. La curva trasera es independiente de tu Chihiros. El ESP32 guarda la programación, obtiene la hora por Wi-Fi y envía los cambios por Bluetooth. Previsualizar solo simula la luz en el teléfono.</p><p class="warningtext">Si todavía no se ha sincronizado la hora, el ATOM no modifica la pantalla hasta obtener una hora válida. Configura Wi-Fi 2,4 GHz para mantener la programación después de cortes de corriente.</p>');
+ $('helpBtn').onclick=()=>showModal('Cómo funciona','<p class="muted">La gráfica muestra 3 curvas RGB y una curva de brillo hardware (crema discontinua). Selecciona una hora en la barra horizontal o escribe directamente su hora; «Añadir hora» permite indicar cuándo quieres introducir un nuevo punto sin romper la progresión. Los comandos BLE envían color y brillo por separado.</p><p class="muted">La luna esta programada de 23:00 a 00:00 al 1 % (puede variar la percepcion real), luego se apaga. La curva trasera es independiente de tu Chihiros. El ESP32 guarda la programación, obtiene la hora por Wi-Fi y envía los cambios por Bluetooth. Previsualizar solo simula la luz en el teléfono.</p><p class="warningtext">Sin hora valida el ATOM no altera la pantalla. La Wi-Fi domestica es opcional y puede olvidarse sin perder la curva.</p>');
  $('quickSync').onclick=quickSync;$('manualColor').oninput=manualUpdate;$('manualBright').oninput=manualUpdate;$('manualApply').onclick=physicalPreview;$('manualStop').onclick=backAuto;$('goAuto').onclick=backAuto;$('wifiBtn').onclick=wifiModal;
  $('simRange').oninput=e=>{pauseSim();simView(num(e.target.value))};$('simTimeInput').onchange=e=>{const t=timeToMinute(e.target.value);if(!Number.isInteger(t)){simView(Number($('simRange').value));return;}pauseSim();$('simRange').value=t;simView(t)};$('simPhysical').onclick=sendSimulatorToAquarium;$('simToAuto').onclick=backAuto;$('simPlay').onclick=playSim;$('simPause').onclick=pauseSim;$('closeSim').onclick=()=>{pauseSim();$('simCard').style.display='none'};
  window.addEventListener('resize',()=>drawChart());
