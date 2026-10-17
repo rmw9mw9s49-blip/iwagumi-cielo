@@ -1,0 +1,80 @@
+name: IWAGUMI CIELO v5 UX WiFi seguro
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "firmware_v5/**"
+      - "src/ui_v5.h"
+      - "src/schedule_core.h"
+      - "platformio_v5.ini"
+      - ".github/workflows/cielo_v5.yml"
+
+jobs:
+  construir:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 35
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Instalar PlatformIO y esptool
+        run: python -m pip install "platformio==6.1.18" "esptool==4.8.1"
+      - name: Comprobar editor y JavaScript
+        run: |
+          python - <<'PY'
+          import re
+          from pathlib import Path
+          hdr=Path("src/ui_v5.h").read_text()
+          start=hdr.index("<!doctype html>")
+          end=hdr.index(")IWAGUMI_UI",start)
+          html=hdr[start:end]
+          script=re.search(r'<script>([\s\S]*?)</script>',html)
+          assert script, "No JavaScript en el panel"
+          Path("/tmp/iwagumi_v5.js").write_text(script.group(1))
+          Path("/tmp/iwagumi_v5.html").write_text(html)
+          required=["pointTimeDirect","momentChips","simPhysical","simTimeInput","manualDim","simDim","wifiMessage","forgetWifi","quickSync","simToAuto"]
+          for name in required:
+            assert 'id="'+name+'"' in html, "Falta control "+name
+          assert "/api/wifi/forget" in html
+          print("HTML completo:",len(html),"bytes. Controles principales presentes.")
+          PY
+          node --check /tmp/iwagumi_v5.js
+      - name: Comprobar curva 28 puntos
+        run: |
+          g++ -std=c++11 -Isrc test/test_schedule.cpp -o /tmp/test_curve
+          /tmp/test_curve
+      - name: Compilar firmware completo
+        run: python -m platformio run -c platformio_v5.ini -e cielo_v5
+      - name: Crear imagen DIO80 con bootloader correcto
+        shell: bash
+        run: |
+          set -euo pipefail
+          B=".pio/build/cielo_v5"
+          BOOTAPP="$HOME/.platformio/packages/framework-arduinoespressif32/tools/partitions/boot_app0.bin"
+          python -m esptool --chip esp32s3 merge_bin \
+            --flash_mode dio --flash_freq 80m --flash_size 8MB \
+            -o IWAGUMI_CIELO_V5_WIFI_SEGURO_DIO80.bin \
+            0x0 "$B/bootloader.bin" \
+            0x8000 "$B/partitions.bin" \
+            0xe000 "$BOOTAPP" \
+            0x10000 "$B/firmware.bin"
+      - name: Verificar imagen y medidas de seguridad
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          img=Path("IWAGUMI_CIELO_V5_WIFI_SEGURO_DIO80.bin").read_bytes()
+          assert img[:4]==bytes.fromhex("e9 03 02 3f"),img[:4].hex()
+          code=Path("firmware_v5/main.cpp").read_text()
+          for x in ("WIFI_CONNECT_TIMEOUT_MS=15000","void forgetWifi()","void switchToLocalOnly()","void beginHomeWifi()","PREVIEW_DURATION_MS=20000","if(!clockValid()){delay(10);return;}","writeFrame(POWER_ON)"):
+            assert x in code,x
+          print("Imagen validada, DIO80, recuperacion AP y vista fisica 20s; bytes",len(img))
+          PY
+      - name: Guardar archivo para instalacion
+        uses: actions/upload-artifact@v4
+        with:
+          name: IWAGUMI_CIELO_V5_WIFI_SEGURO_DIO80
+          path: IWAGUMI_CIELO_V5_WIFI_SEGURO_DIO80.bin
+          retention-days: 15
