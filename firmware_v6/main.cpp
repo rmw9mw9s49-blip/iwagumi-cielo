@@ -1,0 +1,354 @@
+/*
+ * IWAGUMI CIELO - firmware estable 2026-10-17
+ * Basado en el programa de control manual comprobado fisicamente.
+ * ATOMS3 Lite C124 / ESP32-S3 8MB DIO80.
+ * Arranque observable: LED rojo -> verde al levantar el AP -> azul con BLE.
+ * NO activa ni apaga Pez Verde sin hora valida.
+ * Bluetooth ELK-BLEDOB FFF0/FFF3. ON, COLOR, BRILLO, OFF separados.
+ * La Chihiros permanece en su aplicacion independiente.
+ */
+#include <Arduino.h>
+#include <WiFi.h>
+#include <WebServer.h>
+#include <Preferences.h>
+#include <BLEDevice.h>
+#include <BLEScan.h>
+#include <BLEAdvertisedDevice.h>
+#include <BLEClient.h>
+#include <BLERemoteService.h>
+#include <BLERemoteCharacteristic.h>
+#include <time.h>
+#include <sys/time.h>
+#include <esp32-hal-rgb-led.h>
+#include "../src/schedule_core.h"
+#include "../src/ui_v6.h"
+
+static const char *AP_NAME="Iwagumi-RGB";
+static const char *AP_PASS="AcuarioRGB26!";
+static const char *WEB_USER="iwagumi";
+static const char *WEB_PASS="AcuarioRGB26!";
+static const char *MADRID_TZ="CET-1CEST,M3.5.0/2,M10.5.0/3";
+static const BLEUUID SERVICE_ID("0000fff0-0000-1000-8000-00805f9b34fb");
+static const BLEUUID CHARACTERISTIC_ID("0000fff3-0000-1000-8000-00805f9b34fb");
+static const uint8_t POWER_ON[9]={0x7E,0x07,0x04,0xFF,0x00,0x01,0x02,0x01,0xEF};
+static const uint8_t POWER_OFF[9]={0x7E,0x07,0x04,0x00,0x00,0x00,0x02,0x01,0xEF};
+static const uint32_t RETRY_BLE_MS=30000;
+static const uint32_t SEND_INTERVAL_MS=4000;
+static const uint32_t HEARTBEAT_MS=240000;
+static const uint32_t WIFI_CONNECT_TIMEOUT_MS=15000;
+static const uint32_t PREVIEW_DURATION_MS=20000;
+
+WebServer web(80);
+Preferences preferences;
+BLEScan *scanner=nullptr;
+BLEClient *client=nullptr;
+BLERemoteCharacteristic *tx=nullptr;
+LightPoint cieloSchedulePoints[MAX_POINTS];
+size_t curveCount=DEFAULT_POINT_COUNT;
+LightState lastState={0,0,0,0,false};
+LightState manualState={0,0,0,0,false};
+bool powerKnown=false, powerIsOn=false, manualMode=false, ntpStarted=false;
+bool wifiApOk=false,wifiAttempting=false,wifiFailed=false;
+uint32_t wifiAttemptStart=0;
+String wifiStatus="Solo red local";
+uint32_t lastBleAttempt=0,lastTick=0,lastSent=0,lastWifiAttempt=0,manualUntil=0;
+String wifiSsid,wifiPass,bleError="Sin sincronizar hora",fwError="OK";
+void switchToLocalOnly();
+void beginHomeWifi();
+
+void led(uint8_t r,uint8_t g,uint8_t b){neopixelWrite(35,r,g,b);}
+bool clockValid(){return time(nullptr)>1780000000;}
+bool bleConnected(){return client && client->isConnected() && tx && tx->canWriteNoResponse();}
+bool authorized(){if(web.authenticate(WEB_USER,WEB_PASS))return true;web.requestAuthentication();return false;}
+String boolStr(bool v){return v?"true":"false";}
+uint32_t secondOfDay(){
+  time_t n=time(nullptr); struct tm t;localtime_r(&n,&t);
+  return uint32_t(t.tm_hour)*3600+uint32_t(t.tm_min)*60+t.tm_sec;
+}
+String clockString(){
+  if(!clockValid())return "SIN HORA";
+  time_t n=time(nullptr);struct tm t;localtime_r(&n,&t);
+  char buf[32];strftime(buf,sizeof(buf),"%d/%m/%Y %H:%M:%S",&t);return String(buf);
+}
+String serializeCurve(){
+  String s;s.reserve(curveCount*22);
+  for(size_t i=0;i<curveCount;i++){
+    if(i)s+=';';
+    s+=String(cieloSchedulePoints[i].minute)+","+String(cieloSchedulePoints[i].r)+","+String(cieloSchedulePoints[i].g)+","+String(cieloSchedulePoints[i].b)+","+String(cieloSchedulePoints[i].brightness);
+  }
+  return s;
+}
+bool parseCurve(const String &input,LightPoint *out,size_t &count){
+  count=0;
+  if(input.length()<14||input.length()>1024)return false;
+  int pos=0;
+  while(pos<input.length() && count<MAX_POINTS){
+    int end=input.indexOf(';',pos);if(end<0)end=input.length();
+    String token=input.substring(pos,end);
+    int m,r,g,b,bright; char extra;
+    if(sscanf(token.c_str(),"%d,%d,%d,%d,%d%c",&m,&r,&g,&b,&bright,&extra)!=5)return false;
+    if(m<0||m>1440||r<0||r>255||g<0||g>255||b<0||b>255||bright<0||bright>100)return false;
+    out[count++]={(uint16_t)m,(uint8_t)r,(uint8_t)g,(uint8_t)b,(uint8_t)bright};
+    pos=end+1;
+  }
+  if(pos<input.length())return false;
+  return scheduleValid(out,count);
+}
+void loadCurve(){
+  curveCount=DEFAULT_POINT_COUNT;
+  for(size_t i=0;i<curveCount;i++)cieloSchedulePoints[i]=DEFAULT_POINTS[i];
+  String stored=preferences.getString("curve31","");
+  LightPoint loaded[MAX_POINTS];size_t n=0;
+  if(parseCurve(stored,loaded,n)){
+    curveCount=n;for(size_t i=0;i<n;i++)cieloSchedulePoints[i]=loaded[i];
+  }
+}
+void status(){
+  if(!authorized())return;
+  bool sta=WiFi.status()==WL_CONNECTED;
+  String s="{\"ble\":"+boolStr(bleConnected());
+  s+=",\"clockValid\":"+boolStr(clockValid())+",\"clock\":\""+clockString()+"\"";
+  s+=",\"wifi\":"+boolStr(sta)+",\"ip\":\""+WiFi.softAPIP().toString()+"\"";
+  s+=",\"wifiStatus\":\""+wifiStatus+"\",\"wifiConnecting\":"+boolStr(wifiAttempting);
+  s+=",\"manual\":"+boolStr(manualMode)+",\"power\":"+boolStr(powerIsOn);
+  s+=",\"previewSeconds\":"+String(manualMode && manualUntil>millis()?(manualUntil-millis()+999)/1000:0);
+  s+=",\"bleError\":\""+bleError+"\"";
+  s+=",\"rgb\":["+String(lastState.r)+","+String(lastState.g)+","+String(lastState.b)+"]";
+  s+=",\"brightness\":"+String(lastState.brightness);
+  s+=",\"points\":\""+serializeCurve()+"\"}";
+  web.send(200,"application/json; charset=utf-8",s);
+}
+void saveCurve(){
+  if(!authorized())return;
+  LightPoint temp[MAX_POINTS];size_t n=0;
+  if(!web.hasArg("points") || !parseCurve(web.arg("points"),temp,n)){
+    web.send(400,"text/plain; charset=utf-8","Curva invalida; comprueba orden, horas y apagado 24:00.");return;
+  }
+  for(size_t i=0;i<n;i++)cieloSchedulePoints[i]=temp[i];
+  curveCount=n;
+  preferences.putString("curve31",serializeCurve());
+  lastTick=0;web.send(200,"text/plain; charset=utf-8","Curva guardada en IWAGUMI CIELO.");
+}
+void resetCurve(){
+  if(!authorized())return;
+  preferences.remove("curve31");
+  loadCurve();lastTick=0;
+  web.send(200,"text/plain","Restaurados los 28 puntos de la curva original.");
+}
+void setClock(){
+  if(!authorized())return;
+  if(!web.hasArg("epoch")){web.send(400,"text/plain","Hora ausente.");return;}
+  unsigned long t=strtoul(web.arg("epoch").c_str(),nullptr,10);
+  if(t<1780000000UL){web.send(400,"text/plain","Fecha no valida.");return;}
+  struct timeval tv={(time_t)t,0};
+  settimeofday(&tv,nullptr);
+  lastTick=0;lastBleAttempt=millis()-RETRY_BLE_MS;
+  web.send(200,"text/plain","Hora sincronizada desde el iPhone.");
+  Serial.println("[CLOCK] "+clockString());
+}
+
+void switchToLocalOnly(){
+  WiFi.disconnect(true,false);
+  WiFi.mode(WIFI_AP);WiFi.setSleep(false);
+  wifiApOk=WiFi.softAP(AP_NAME,AP_PASS,1,0,2);
+  wifiAttempting=false;
+  Serial.println("[WIFI] Modo local restaurado: 192.168.4.1");
+}
+void beginHomeWifi(){
+  if(!wifiSsid.length())return;
+  wifiFailed=false;wifiStatus="Conectando al router";
+  wifiAttempting=true;wifiAttemptStart=millis();
+  WiFi.mode(WIFI_AP_STA);WiFi.setSleep(false);
+  WiFi.softAP(AP_NAME,AP_PASS,1,0,2);
+  WiFi.begin(wifiSsid.c_str(),wifiPass.c_str());
+  Serial.println("[WIFI] Intentando router maximo 15 segundos");
+}
+void setWifi(){
+  if(!authorized())return;
+  String ssid=web.arg("ssid"),pw=web.arg("password");ssid.trim();
+  if(ssid.length()<1||ssid.length()>32||pw.length()<8||pw.length()>63){
+    web.send(400,"text/plain; charset=utf-8","SSID invalido o clave fuera de 8-63 caracteres.");return;
+  }
+  wifiSsid=ssid;wifiPass=pw;
+  preferences.putString("wifiSsid",ssid);preferences.putString("wifiPass",pw);
+  web.send(200,"text/plain; charset=utf-8","Intentando conectar; en 15 segundos regresara al modo local si falla.");
+  delay(150);beginHomeWifi();
+}
+void forgetWifi(){
+  if(!authorized())return;
+  preferences.remove("wifiSsid");preferences.remove("wifiPass");
+  wifiSsid="";wifiPass="";wifiStatus="Solo red local";wifiFailed=false;ntpStarted=false;
+  web.send(200,"text/plain; charset=utf-8","Datos de red olvidados. Conservada la curva.");
+  delay(150);switchToLocalOnly();
+}
+void setManual(){
+  if(!authorized())return;
+  if(web.arg("mode")=="auto"){
+    manualMode=false;lastTick=0;web.send(200,"text/plain","Modo automatico reanudado.");return;
+  }
+  if(!clockValid() || web.arg("confirm")!="daytime" || secondOfDay()<uint32_t(cieloSchedulePoints[0].minute)*60 || secondOfDay()>=23UL*3600){
+    web.send(403,"text/plain","Prueba manual limitada a 14:30-23:00 con reloj sincronizado.");return;
+  }
+  if(!web.hasArg("r")||!web.hasArg("g")||!web.hasArg("b")||!web.hasArg("bright")){
+    web.send(400,"text/plain","Faltan parametros.");return;
+  }
+  int r=web.arg("r").toInt(),g=web.arg("g").toInt(),b=web.arg("b").toInt(),bright=web.arg("bright").toInt();
+  if(r<0||r>255||g<0||g>255||b<0||b>255||bright<0||bright>100){
+    web.send(400,"text/plain","Valores fuera de rango.");return;
+  }
+  manualState={(uint8_t)r,(uint8_t)g,(uint8_t)b,(uint8_t)bright,bright>0&&(r+g+b)>0};
+  bool fromSimulator=(web.arg("source")=="sim");
+  manualMode=true;manualUntil=millis()+(fromSimulator?PREVIEW_DURATION_MS:30000);lastTick=0;
+  web.send(200,"text/plain",fromSimulator?"Vista fisica de 20 segundos; despues AUTO.":"Prueba manual activada durante 30 segundos.");
+}
+void startWeb(){
+  web.on("/",HTTP_GET,[](){if(!authorized())return;web.send_P(200,"text/html; charset=utf-8",UI_HTML);});
+  web.on("/api/status",HTTP_GET,status);
+  web.on("/api/save",HTTP_POST,saveCurve);
+  web.on("/api/reset",HTTP_POST,resetCurve);
+  web.on("/api/manual",HTTP_POST,setManual);
+  web.on("/api/clock",HTTP_POST,setClock);
+  web.on("/api/wifi",HTTP_POST,setWifi);
+  web.on("/api/wifi/forget",HTTP_POST,forgetWifi);
+  web.onNotFound([](){if(!authorized())return;web.send(404,"text/plain","No encontrado");});
+  web.begin();
+}
+
+bool connectBackground(){
+  if(!scanner)return false;
+  tx=nullptr;
+  if(client && client->isConnected())client->disconnect();
+  bleError="Buscando ELK-BLEDOB";
+  Serial.println("[BLE] Buscando BLEDOB");
+  BLEScanResults results=scanner->start(4,false);
+  BLEAdvertisedDevice target;
+  bool found=false;
+  int rssi=0;
+  for(int i=0;i<results.getCount();i++){
+    BLEAdvertisedDevice d=results.getDevice(i);
+    if(!d.haveName())continue;
+    String name=String(d.getName().c_str());name.toUpperCase();
+    if(name.indexOf("BLEDOB")<0)continue;
+    target=d;rssi=d.getRSSI();found=true;break;
+  }
+  scanner->clearResults();
+  if(!found){bleError="No detectada; acerca el ATOM y cierra DuoCo Strip";return false;}
+  if(!client)client=BLEDevice::createClient();
+  if(!client || !client->connect(&target)){
+    bleError="Encontrada, pero falla la conexion BLE";return false;
+  }
+  BLERemoteService *service=client->getService(SERVICE_ID);
+  tx=service?service->getCharacteristic(CHARACTERISTIC_ID):nullptr;
+  if(!tx || !tx->canWriteNoResponse()){
+    bleError="FFF3 no admite escritura";tx=nullptr;client->disconnect();return false;
+  }
+  powerKnown=false;lastTick=0;lastSent=0;lastState={0,0,0,0,false};
+  bleError="OK";led(0,0,16);
+  Serial.printf("[BLE] Conectada: %d dBm\n",rssi);
+  return true;
+}
+bool writeFrame(const uint8_t *data){
+  if(!bleConnected())return false;
+  tx->writeValue(const_cast<uint8_t*>(data),9,false);
+  delay(90);
+  return true;
+}
+bool writeColor(const LightState &x){
+  uint8_t frame[9]={0x7E,0x07,0x05,0x03,x.r,x.g,x.b,0x10,0xEF};
+  return writeFrame(frame);
+}
+bool writeBrightness(uint8_t bright){
+  uint8_t frame[9];fillBrightnessFrame(bright,frame);
+  return writeFrame(frame);
+}
+void applyState(const LightState &desired){
+  if(!bleConnected())return;
+  const uint32_t now=millis();
+  bool heartbeat=(lastSent==0||now-lastSent>HEARTBEAT_MS);
+  if(!desired.on){
+    if(!powerKnown || powerIsOn || heartbeat){
+      if(!writeFrame(POWER_OFF))return;
+      powerKnown=true;powerIsOn=false;lastSent=now;
+      lastState={0,0,0,0,false};
+    }
+    return;
+  }
+  if(!powerKnown || !powerIsOn){
+    // Color y brillo por si solos no despiertan la pantalla.
+    // Esta orden ON esta documentada para ELK-BLEDOB; probarla en uso real.
+    if(!writeFrame(POWER_ON))return;
+    delay(120);
+    if(!writeColor(desired))return;
+    if(!writeBrightness(desired.brightness))return;
+    powerKnown=true;powerIsOn=true;lastSent=now;lastState=desired;
+    return;
+  }
+  bool colorChanged=heartbeat||desired.r!=lastState.r||desired.g!=lastState.g||desired.b!=lastState.b;
+  bool brightnessChanged=heartbeat||desired.brightness!=lastState.brightness;
+  if(!colorChanged&&!brightnessChanged)return;
+  // Enviar parametros por separado: comprobado por el usuario.
+  if(colorChanged&&!writeColor(desired))return;
+  if(brightnessChanged&&!writeBrightness(desired.brightness))return;
+  lastState=desired;lastSent=now;
+}
+
+void setup(){
+  Serial.begin(115200);delay(250);
+  led(18,0,0);
+  Serial.println("IWAGUMI CIELO V6 DIO80: inicio");
+  // MISMO arranque AP que el diagnostico manual que funciono.
+  WiFi.mode(WIFI_AP);WiFi.setSleep(false);
+  wifiApOk=WiFi.softAP(AP_NAME,AP_PASS,1,0,2);
+  if(!wifiApOk){fwError="Error Wi-Fi AP";led(16,10,0);}
+  else {led(0,15,0);Serial.println("Wi-Fi Iwagumi-RGB activo");}
+  startWeb();
+  // A partir de aqui, incluso ante un fallo BLE, el AP y servidor siguen activos.
+  preferences.begin("iwagumi-rgb",false);
+  loadCurve();
+  wifiSsid=preferences.getString("wifiSsid","");
+  wifiPass=preferences.getString("wifiPass","");
+  setenv("TZ",MADRID_TZ,1);tzset();
+  if(wifiSsid.length())beginHomeWifi();
+  BLEDevice::init("IWAGUMI-CIELO");
+  scanner=BLEDevice::getScan();
+  scanner->setActiveScan(true);
+  scanner->setInterval(100);scanner->setWindow(75);
+  lastBleAttempt=millis();
+  Serial.println("Panel: http://192.168.4.1 (no hay ordenes hasta sincronizar hora)");
+}
+void loop(){
+  web.handleClient();
+  uint32_t now=millis();
+  if(wifiAttempting){
+    if(WiFi.status()==WL_CONNECTED){
+      wifiAttempting=false;wifiFailed=false;wifiStatus="Router conectado";
+      Serial.println("[WIFI] Router OK; red Iwagumi-RGB conservada");
+    }else if(now-wifiAttemptStart>=WIFI_CONNECT_TIMEOUT_MS){
+      wifiStatus="Router no conectado; red local recuperada";
+      wifiFailed=true;switchToLocalOnly();
+    }
+  }
+  if(!wifiAttempting && !wifiFailed && wifiSsid.length() && WiFi.status()==WL_CONNECTED){
+    if(!ntpStarted){
+      configTzTime(MADRID_TZ,"pool.ntp.org","time.google.com","es.pool.ntp.org");
+      ntpStarted=true;
+    }
+  }else if(!wifiAttempting && !wifiFailed && wifiSsid.length() && ntpStarted && WiFi.status()!=WL_CONNECTED){
+    wifiStatus="Router desconectado; red local activa";
+    wifiFailed=true;switchToLocalOnly();
+  }
+  // Seguridad: sin reloj NO se envian ordenes ni se busca conectar al fondo.
+  if(!clockValid()){delay(10);return;}
+  if(!bleConnected() && now-lastBleAttempt>=RETRY_BLE_MS){
+    lastBleAttempt=now;
+    led(0,9,4);
+    if(!connectBackground())led(16,7,0);
+  }
+  if(manualMode && (int32_t)(millis()-manualUntil)>=0){manualMode=false;lastTick=0;}
+  if(now-lastTick>=SEND_INTERVAL_MS || lastTick==0){
+    lastTick=now;
+    if(manualMode)applyState(manualState);
+    else applyState(evaluateSchedule(cieloSchedulePoints,curveCount,secondOfDay()));
+  }
+  delay(10);
+}
