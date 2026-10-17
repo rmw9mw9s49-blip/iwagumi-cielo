@@ -44,6 +44,10 @@ Preferences preferences;
 BLEScan *scanner=nullptr;
 BLEClient *client=nullptr;
 BLERemoteCharacteristic *tx=nullptr;
+BLEAdvertisedDevice *cachedDevice=nullptr;
+bool bleLastOK=false;
+uint32_t txFrames=0,txBatches=0,lastTxAt=0,bleFailures=0;
+String txStatus="Sin envios todavia";
 LightPoint cieloSchedulePoints[MAX_POINTS];
 size_t curveCount=DEFAULT_POINT_COUNT;
 LightState lastState={0,0,0,0,false};
@@ -115,7 +119,7 @@ void loadCurve(){
 void status(){
   if(!authorized())return;
   bool sta=WiFi.status()==WL_CONNECTED;
-  String s="{\"ble\":"+boolStr(bleConnected());
+  String s="{\"ble\":"+boolStr(bleLastOK);
   s+=",\"clockValid\":"+boolStr(clockValid())+",\"clock\":\""+clockString()+"\"";
   s+=",\"wifi\":"+boolStr(sta)+",\"ip\":\""+WiFi.softAPIP().toString()+"\"";
   s+=",\"wifiStatus\":\""+wifiStatus+"\",\"wifiConnecting\":"+boolStr(wifiAttempting);
@@ -125,6 +129,10 @@ void status(){
   s+=",\"fullDemoSeconds\":"+String(fullDemoRunning?(FULL_DEMO_MS-(millis()-fullDemoStarted))/1000:0);
   s+=",\"fullDemoMessage\":\""+fullDemoMessage+"\"";
   s+=",\"bleError\":\""+bleError+"\"";
+  s+=",\"bleLive\":"+boolStr(bleConnected());
+  s+=",\"txFrames\":"+String(txFrames)+",\"txBatches\":"+String(txBatches);
+  s+=",\"txAge\":"+String(lastTxAt?(millis()-lastTxAt)/1000:0)+",\"txStatus\":\""+txStatus+"\"";
+  s+=",\"bleFailures\":"+String(bleFailures);
   s+=",\"rgb\":["+String(lastState.r)+","+String(lastState.g)+","+String(lastState.b)+"]";
   s+=",\"brightness\":"+String(lastState.brightness);
   s+=",\"points\":\""+serializeCurve()+"\"}";
@@ -221,7 +229,8 @@ void startFullDemo(){
   if(!clockValid()||secondOfDay()<(uint32_t)cieloSchedulePoints[0].minute*60UL||secondOfDay()>=23UL*3600UL){
     web.send(403,"text/plain; charset=utf-8","Demostracion fisica solo de 14:30 a 23:00 (hora real), por el descanso de los peces.");return;
   }
-  if(!bleConnected()){web.send(503,"text/plain; charset=utf-8","Primero conecta Pez Verde por Bluetooth.");return;}
+  if(!bleLastOK && !connectBackground()){web.send(503,"text/plain; charset=utf-8","No se puede conectar ahora con Pez Verde.");return;}
+  if(bleConnected()){client->disconnect();tx=nullptr;}
   if(fullDemoRunning){web.send(409,"text/plain","Ya se esta reproduciendo la curva.");return;}
   if(!web.hasArg("points")){web.send(400,"text/plain","Falta la curva que quieres probar.");return;}
   size_t count=0;
@@ -252,10 +261,7 @@ void tickFullDemo(uint32_t now){
     fullDemoRunning=false;fullDemoMessage="Completada; programacion normal";
     lastTick=0;Serial.println("[DEMO] Fin. Volviendo a AUTO");return;
   }
-  if(!bleConnected()){
-    fullDemoRunning=false;fullDemoMessage="Bluetooth perdido; demostracion detenida";
-    lastTick=0;return;
-  }
+  // El enlace BLE se abre y se cierra por cada lote enviado, como en el programa manual.
   // 00:00-14:30: 4 s de oscuridad; tramo iluminado 112 s; cierre: 4 s.
   if(elapsed<4000UL){fullDemoMinute=0;}
   else if(elapsed>=116000UL){fullDemoMinute=1440;}
@@ -408,11 +414,7 @@ void loop(){
   }
   // Seguridad: sin reloj NO se envian ordenes ni se busca conectar al fondo.
   if(!clockValid()){delay(10);return;}
-  if(!bleConnected() && now-lastBleAttempt>=RETRY_BLE_MS){
-    lastBleAttempt=now;
-    led(0,9,4);
-    if(!connectBackground())led(16,7,0);
-  }
+  // No mantener un enlace BLE abierto y ocioso; conectar justo antes de enviar.
   if(fullDemoRunning){tickFullDemo(now);delay(7);return;}
   if(manualMode && (int32_t)(millis()-manualUntil)>=0){manualMode=false;lastTick=0;}
   if(now-lastTick>=SEND_INTERVAL_MS || lastTick==0){
