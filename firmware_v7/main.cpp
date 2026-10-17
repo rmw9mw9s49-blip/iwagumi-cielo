@@ -287,43 +287,59 @@ void startWeb(){
   web.begin();
 }
 
+
 bool connectBackground(){
   if(!scanner)return false;
+  if(bleConnected())return true;
   tx=nullptr;
-  if(client && client->isConnected())client->disconnect();
-  bleError="Buscando ELK-BLEDOB";
-  Serial.println("[BLE] Buscando BLEDOB");
-  BLEScanResults results=scanner->start(4,false);
-  BLEAdvertisedDevice target;
-  bool found=false;
-  int rssi=0;
-  for(int i=0;i<results.getCount();i++){
-    BLEAdvertisedDevice d=results.getDevice(i);
-    if(!d.haveName())continue;
-    String name=String(d.getName().c_str());name.toUpperCase();
-    if(name.indexOf("BLEDOB")<0)continue;
-    target=d;rssi=d.getRSSI();found=true;break;
-  }
-  scanner->clearResults();
-  if(!found){bleError="No detectada; acerca el ATOM y cierra DuoCo Strip";return false;}
   if(!client)client=BLEDevice::createClient();
-  if(!client || !client->connect(&target)){
-    bleError="Encontrada, pero falla la conexion BLE";return false;
+  if(!client){bleError="Sin cliente Bluetooth";bleLastOK=false;return false;}
+  bool linked=false;
+  if(cachedDevice){
+    linked=client->connect(cachedDevice);
+    if(!linked){
+      delete cachedDevice;cachedDevice=nullptr;
+      Serial.println("[BLE] Direccion guardada no responde; buscando de nuevo");
+    }
+  }
+  if(!linked){
+    bleError="Buscando ELK-BLEDOB";
+    BLEScanResults results=scanner->start(4,false);
+    for(int i=0;i<results.getCount();i++){
+      BLEAdvertisedDevice d=results.getDevice(i);
+      if(!d.haveName())continue;
+      String name=String(d.getName().c_str());name.toUpperCase();
+      if(name.indexOf("BLEDOB")<0)continue;
+      cachedDevice=new BLEAdvertisedDevice(d);
+      break;
+    }
+    scanner->clearResults();
+    if(!cachedDevice){
+      bleError="Pez Verde no detectada; cierra DuoCo Strip";
+      bleLastOK=false;return false;
+    }
+    linked=client->connect(cachedDevice);
+  }
+  if(!linked){
+    bleError="No pudo abrir enlace BLE; nuevo intento mas tarde";
+    bleLastOK=false;return false;
   }
   BLERemoteService *service=client->getService(SERVICE_ID);
   tx=service?service->getCharacteristic(CHARACTERISTIC_ID):nullptr;
   if(!tx || !tx->canWriteNoResponse()){
-    bleError="FFF3 no admite escritura";tx=nullptr;client->disconnect();return false;
+    bleError="FFF3 no permite Write Without Response";
+    tx=nullptr;client->disconnect();bleLastOK=false;return false;
   }
-  powerKnown=false;lastTick=0;lastSent=0;lastState={0,0,0,0,false};
-  bleError="OK";led(0,0,16);
-  Serial.printf("[BLE] Conectada: %d dBm\n",rssi);
+  bleLastOK=true;
+  bleError="Enlace GATT listo; control por lotes";
   return true;
 }
 bool writeFrame(const uint8_t *data){
   if(!bleConnected())return false;
+  // Misma cadencia de escritura que funciono en el programa manual: 150 ms.
   tx->writeValue(const_cast<uint8_t*>(data),9,false);
-  delay(90);
+  delay(150);
+  txFrames++;lastTxAt=millis();
   return true;
 }
 bool writeColor(const LightState &x){
@@ -335,34 +351,47 @@ bool writeBrightness(uint8_t bright){
   return writeFrame(frame);
 }
 void applyState(const LightState &desired){
-  if(!bleConnected())return;
-  const uint32_t now=millis();
-  bool heartbeat=(lastSent==0||now-lastSent>HEARTBEAT_MS);
+  uint32_t now=millis();
+  bool heartbeat=(lastSent==0 || now-lastSent>HEARTBEAT_MS);
+  bool starting=desired.on && (!powerKnown || !powerIsOn);
+  bool needsOff=!desired.on && (!powerKnown || powerIsOn || heartbeat);
+  bool colorChanged=desired.on && (starting || heartbeat || desired.r!=lastState.r || desired.g!=lastState.g || desired.b!=lastState.b);
+  bool brightChanged=desired.on && (starting || heartbeat || desired.brightness!=lastState.brightness);
+  if(!needsOff && !starting && !colorChanged && !brightChanged)return;
+  if(!connectBackground()){
+    bleFailures++;
+    txStatus="FALLO: "+bleError;
+    led(18,7,0);
+    return;
+  }
+  bool sent=true;
   if(!desired.on){
-    if(!powerKnown || powerIsOn || heartbeat){
-      if(!writeFrame(POWER_OFF))return;
-      powerKnown=true;powerIsOn=false;lastSent=now;
-      lastState={0,0,0,0,false};
+    sent=writeFrame(POWER_OFF);
+  }else{
+    if(starting){
+      sent=writeFrame(POWER_ON);
+      delay(150);
     }
-    return;
+    if(sent && colorChanged)sent=writeColor(desired);
+    if(sent && brightChanged)sent=writeBrightness(desired.brightness);
   }
-  if(!powerKnown || !powerIsOn){
-    // Color y brillo por si solos no despiertan la pantalla.
-    // Esta orden ON esta documentada para ELK-BLEDOB; probarla en uso real.
-    if(!writeFrame(POWER_ON))return;
-    delay(120);
-    if(!writeColor(desired))return;
-    if(!writeBrightness(desired.brightness))return;
-    powerKnown=true;powerIsOn=true;lastSent=now;lastState=desired;
-    return;
+  // Cerramos el enlace como el firmware manual: una conexion por actualizacion.
+  delay(150);
+  if(client && client->isConnected())client->disconnect();
+  tx=nullptr;
+  if(!sent){
+    bleFailures++;bleLastOK=false;
+    txStatus="FALLO durante envio BLE; reintentara";
+    led(18,7,0);return;
   }
-  bool colorChanged=heartbeat||desired.r!=lastState.r||desired.g!=lastState.g||desired.b!=lastState.b;
-  bool brightnessChanged=heartbeat||desired.brightness!=lastState.brightness;
-  if(!colorChanged&&!brightnessChanged)return;
-  // Enviar parametros por separado: comprobado por el usuario.
-  if(colorChanged&&!writeColor(desired))return;
-  if(brightnessChanged&&!writeBrightness(desired.brightness))return;
-  lastState=desired;lastSent=now;
+  powerKnown=true;powerIsOn=desired.on;
+  lastState=desired.on?desired:LightState{0,0,0,0,false};
+  lastSent=millis();txBatches++;
+  txStatus="Trama transmitida; controlador no confirma recepcion";
+  led(0,0,16);
+  Serial.printf("[BLE] Lote %lu; %02u:%02u RGB=%u,%u,%u, brillo=%u, frames=%lu\n",
+    (unsigned long)txBatches,(unsigned)(secondOfDay()/3600),(unsigned)((secondOfDay()%3600)/60),
+    desired.r,desired.g,desired.b,desired.brightness,(unsigned long)txFrames);
 }
 
 void setup(){
