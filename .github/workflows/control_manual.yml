@@ -1,4 +1,4 @@
-name: Prueba manual Pez Verde DIO80
+name: Prueba color y brillo separados DIO80
 on:
   workflow_dispatch:
   push:
@@ -31,22 +31,24 @@ jobs:
           test -s "$B/partitions.bin"
           test -s "$BOOTAPP"
           python -m esptool --chip esp32s3 merge_bin --flash_mode dio --flash_freq 80m --flash_size 8MB \
-            -o IWAGUMI_CONTROL_MANUAL_DIO80.bin \
+            -o IWAGUMI_COLOR_BRILLO_SEPARADOS_DIO80.bin \
             0x0 "$B/bootloader.bin" 0x8000 "$B/partitions.bin" 0xe000 "$BOOTAPP" 0x10000 "$B/firmware.bin"
       - name: Validar cabecera original y ausencia de secuencias automaticas no verificadas
         run: |
           python - <<'PY'
-          p="IWAGUMI_CONTROL_MANUAL_DIO80.bin"
+          p="IWAGUMI_COLOR_BRILLO_SEPARADOS_DIO80.bin"
           with open(p,"rb") as f:
             b=f.read(4)
           print("Cabecera:",b.hex(' '))
           assert b==bytes.fromhex('e9 03 02 3f')
           source=open("control_manual/main.cpp").read()
           assert "void loop(){web.handleClient();delay(10);}" in source
-          assert "static const uint8_t RED_SOFT" in source
+          assert "static const uint8_t RED_FULL" in source
+          assert "ch->writeValue(const_cast<uint8_t *>(RED_FULL),9,false);" in source
+          assert "ch->writeValue(const_cast<uint8_t *>(BRIGHTNESS_10),9,false);" in source
           PY
       - uses: actions/upload-artifact@v4
         with:
-          name: IWAGUMI_CONTROL_MANUAL_DIO80
-          path: IWAGUMI_CONTROL_MANUAL_DIO80.bin
+          name: IWAGUMI_COLOR_BRILLO_SEPARADOS_DIO80
+          path: IWAGUMI_COLOR_BRILLO_SEPARADOS_DIO80.bin
           retention-days: 15
