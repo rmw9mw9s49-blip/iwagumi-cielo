@@ -37,6 +37,7 @@ static const uint32_t SEND_INTERVAL_MS=4000;
 static const uint32_t HEARTBEAT_MS=240000;
 static const uint32_t WIFI_CONNECT_TIMEOUT_MS=15000;
 static const uint32_t PREVIEW_DURATION_MS=20000;
+static const uint32_t FULL_DEMO_MS=120000UL;
 
 WebServer web(80);
 Preferences preferences;
@@ -49,8 +50,15 @@ LightState lastState={0,0,0,0,false};
 LightState manualState={0,0,0,0,false};
 bool powerKnown=false, powerIsOn=false, manualMode=false, ntpStarted=false;
 bool wifiApOk=false,wifiAttempting=false,wifiFailed=false;
+// Conexiones de casa experimentales: no se reintentan tras reinicio.
+bool fullDemoRunning=false;
+uint32_t fullDemoStarted=0;
+LightPoint fullDemoCurve[MAX_POINTS];
+size_t fullDemoCount=0;
+uint16_t fullDemoMinute=0;
+String fullDemoMessage="Preparado";
 uint32_t wifiAttemptStart=0;
-String wifiStatus="Solo red local";
+String wifiStatus="Solo red local; router desactivado al reiniciar";
 uint32_t lastBleAttempt=0,lastTick=0,lastSent=0,lastWifiAttempt=0,manualUntil=0;
 String wifiSsid,wifiPass,bleError="Sin sincronizar hora",fwError="OK";
 void switchToLocalOnly();
@@ -112,6 +120,9 @@ void status(){
   s+=",\"wifiStatus\":\""+wifiStatus+"\",\"wifiConnecting\":"+boolStr(wifiAttempting);
   s+=",\"manual\":"+boolStr(manualMode)+",\"power\":"+boolStr(powerIsOn);
   s+=",\"previewSeconds\":"+String(manualMode && manualUntil>millis()?(manualUntil-millis()+999)/1000:0);
+  s+=",\"fullDemo\":"+boolStr(fullDemoRunning)+",\"fullDemoMinute\":"+String(fullDemoMinute);
+  s+=",\"fullDemoSeconds\":"+String(fullDemoRunning?(FULL_DEMO_MS-(millis()-fullDemoStarted))/1000:0);
+  s+=",\"fullDemoMessage\":\""+fullDemoMessage+"\"";
   s+=",\"bleError\":\""+bleError+"\"";
   s+=",\"rgb\":["+String(lastState.r)+","+String(lastState.g)+","+String(lastState.b)+"]";
   s+=",\"brightness\":"+String(lastState.brightness);
@@ -170,22 +181,24 @@ void setWifi(){
     web.send(400,"text/plain; charset=utf-8","SSID invalido o clave fuera de 8-63 caracteres.");return;
   }
   wifiSsid=ssid;wifiPass=pw;
-  preferences.putString("wifiSsid",ssid);preferences.putString("wifiPass",pw);
-  web.send(200,"text/plain; charset=utf-8","Intentando conectar; en 15 segundos regresara al modo local si falla.");
+  // Nunca persistir credenciales que puedan bloquear el inicio del AP.
+  preferences.remove("wifiSsid");preferences.remove("wifiPass");
+  web.send(200,"text/plain; charset=utf-8","Probando conexion al router sin guardar clave. En caso de fallo, vuelva a Iwagumi-RGB.");
   delay(150);beginHomeWifi();
 }
 void forgetWifi(){
   if(!authorized())return;
   preferences.remove("wifiSsid");preferences.remove("wifiPass");
-  wifiSsid="";wifiPass="";wifiStatus="Solo red local";wifiFailed=false;ntpStarted=false;
+  wifiSsid="";wifiPass="";wifiStatus="Solo red local; router desactivado al reiniciar";wifiFailed=false;ntpStarted=false;
   web.send(200,"text/plain; charset=utf-8","Datos de red olvidados. Conservada la curva.");
   delay(150);switchToLocalOnly();
 }
 void setManual(){
   if(!authorized())return;
   if(web.arg("mode")=="auto"){
-    manualMode=false;lastTick=0;web.send(200,"text/plain","Modo automatico reanudado.");return;
+    manualMode=false;fullDemoRunning=false;lastTick=0;web.send(200,"text/plain","Modo automatico reanudado.");return;
   }
+  if(fullDemoRunning){web.send(409,"text/plain","Deten antes la demostracion completa.");return;}
   if(!clockValid() || web.arg("confirm")!="daytime" || secondOfDay()<uint32_t(cieloSchedulePoints[0].minute)*60 || secondOfDay()>=23UL*3600){
     web.send(403,"text/plain","Prueba manual limitada a 14:30-23:00 con reloj sincronizado.");return;
   }
@@ -297,18 +310,20 @@ void setup(){
   led(18,0,0);
   Serial.println("IWAGUMI CIELO V6 DIO80: inicio");
   // MISMO arranque AP que el diagnostico manual que funciono.
+  WiFi.persistent(false);WiFi.setAutoReconnect(false);
   WiFi.mode(WIFI_AP);WiFi.setSleep(false);
   wifiApOk=WiFi.softAP(AP_NAME,AP_PASS,1,0,2);
   if(!wifiApOk){fwError="Error Wi-Fi AP";led(16,10,0);}
   else {led(0,15,0);Serial.println("Wi-Fi Iwagumi-RGB activo");}
   startWeb();
-  // A partir de aqui, incluso ante un fallo BLE, el AP y servidor siguen activos.
+  // La interfaz esta lista ANTES de inicializar BLE. Router deshabilitado al arrancar.
   preferences.begin("iwagumi-rgb",false);
   loadCurve();
-  wifiSsid=preferences.getString("wifiSsid","");
-  wifiPass=preferences.getString("wifiPass","");
+  // Aunque una version anterior dejase contrasenas persistidas, no auto-conectar.
+  preferences.remove("wifiSsid");preferences.remove("wifiPass");
+  wifiSsid="";wifiPass="";
   setenv("TZ",MADRID_TZ,1);tzset();
-  if(wifiSsid.length())beginHomeWifi();
+  // El equipo siempre arranca en modo local seguro: nunca se conecta al router solo.
   BLEDevice::init("IWAGUMI-CIELO");
   scanner=BLEDevice::getScan();
   scanner->setActiveScan(true);
