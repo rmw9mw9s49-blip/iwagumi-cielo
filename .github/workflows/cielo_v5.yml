@@ -42,6 +42,23 @@ jobs:
           print("HTML completo:",len(html),"bytes. Controles principales presentes.")
           PY
           node --check /tmp/iwagumi_v5.js
+          node - <<'JS'
+          const fs=require('fs'),vm=require('vm');
+          let source=fs.readFileSync('/tmp/iwagumi_v5.js','utf8').replace(/init\(\);\s*$/,'');
+          const context={location:{protocol:'file:',search:''},console};
+          vm.createContext(context);
+          vm.runInContext(source+`
+            if(DEFAULT.length!==28)throw Error('No hay 28 momentos');
+            if(timeToMinute('22:10')!==1330)throw Error('Selector de hora');
+            if(!evaluate(900).on)throw Error('Amanecer');
+            if(!evaluate(1330).on || evaluate(1330).brightness!==30)throw Error('Atardecer');
+            if(evaluate(1380).brightness!==1)throw Error('Luna');
+            if(evaluate(100).on)throw Error('Apagado nocturno');
+            if(estimatedHex(255,0,0,10)===rgbHex(25,0,0))throw Error('Estimacion visual debe ser distinta de la multiplicacion simple');
+            console.log('OK: 28 momentos, editor, curva y estimacion RGB');
+          `,context);
+          JS
+          cp /tmp/iwagumi_v5.html IWAGUMI_CIELO_V5_DEMO.html
       - name: Comprobar curva 28 puntos
         run: |
           g++ -std=c++11 -Isrc test/test_schedule.cpp -o /tmp/test_curve
@@ -76,5 +93,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: IWAGUMI_CIELO_V5_WIFI_SEGURO_DIO80
-          path: IWAGUMI_CIELO_V5_WIFI_SEGURO_DIO80.bin
+          path: |
+            IWAGUMI_CIELO_V5_WIFI_SEGURO_DIO80.bin
+            IWAGUMI_CIELO_V5_DEMO.html
           retention-days: 15
