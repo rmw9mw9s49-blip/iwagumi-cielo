@@ -146,16 +146,40 @@ void setClock(){
   web.send(200,"text/plain","Hora sincronizada desde el iPhone.");
   Serial.println("[CLOCK] "+clockString());
 }
+
+void switchToLocalOnly(){
+  WiFi.disconnect(true,false);
+  WiFi.mode(WIFI_AP);WiFi.setSleep(false);
+  wifiApOk=WiFi.softAP(AP_NAME,AP_PASS,1,0,2);
+  wifiAttempting=false;
+  Serial.println("[WIFI] Modo local restaurado: 192.168.4.1");
+}
+void beginHomeWifi(){
+  if(!wifiSsid.length())return;
+  wifiFailed=false;wifiStatus="Conectando al router";
+  wifiAttempting=true;wifiAttemptStart=millis();
+  WiFi.mode(WIFI_AP_STA);WiFi.setSleep(false);
+  WiFi.softAP(AP_NAME,AP_PASS,1,0,2);
+  WiFi.begin(wifiSsid.c_str(),wifiPass.c_str());
+  Serial.println("[WIFI] Intentando router maximo 15 segundos");
+}
 void setWifi(){
   if(!authorized())return;
-  String ssid=web.arg("ssid"),pw=web.arg("password");
-  if(ssid.length()<1||ssid.length()>32||pw.length()>64){
-    web.send(400,"text/plain","Datos Wi-Fi invalidos.");return;
+  String ssid=web.arg("ssid"),pw=web.arg("password");ssid.trim();
+  if(ssid.length()<1||ssid.length()>32||pw.length()<8||pw.length()>63){
+    web.send(400,"text/plain; charset=utf-8","SSID invalido o clave fuera de 8-63 caracteres.");return;
   }
-  preferences.putString("wifiSsid",ssid);
-  preferences.putString("wifiPass",pw);
-  web.send(200,"text/plain","Wi-Fi guardada. Reiniciando...");
-  delay(300);ESP.restart();
+  wifiSsid=ssid;wifiPass=pw;
+  preferences.putString("wifiSsid",ssid);preferences.putString("wifiPass",pw);
+  web.send(200,"text/plain; charset=utf-8","Intentando conectar; en 15 segundos regresara al modo local si falla.");
+  delay(150);beginHomeWifi();
+}
+void forgetWifi(){
+  if(!authorized())return;
+  preferences.remove("wifiSsid");preferences.remove("wifiPass");
+  wifiSsid="";wifiPass="";wifiStatus="Solo red local";wifiFailed=false;ntpStarted=false;
+  web.send(200,"text/plain; charset=utf-8","Datos de red olvidados. Conservada la curva.");
+  delay(150);switchToLocalOnly();
 }
 void setManual(){
   if(!authorized())return;
@@ -284,13 +308,7 @@ void setup(){
   wifiSsid=preferences.getString("wifiSsid","");
   wifiPass=preferences.getString("wifiPass","");
   setenv("TZ",MADRID_TZ,1);tzset();
-  if(wifiSsid.length()){
-    WiFi.mode(WIFI_AP_STA);
-    // Reafirmar el AP para no perder el panel al conectarnos al router.
-    WiFi.softAP(AP_NAME,AP_PASS,1,0,2);
-    WiFi.begin(wifiSsid.c_str(),wifiPass.c_str());
-    lastWifiAttempt=millis();
-  }
+  if(wifiSsid.length())beginHomeWifi();
   BLEDevice::init("IWAGUMI-CIELO");
   scanner=BLEDevice::getScan();
   scanner->setActiveScan(true);
@@ -301,14 +319,23 @@ void setup(){
 void loop(){
   web.handleClient();
   uint32_t now=millis();
-  if(wifiSsid.length()){
-    if(WiFi.status()==WL_CONNECTED && !ntpStarted){
+  if(wifiAttempting){
+    if(WiFi.status()==WL_CONNECTED){
+      wifiAttempting=false;wifiFailed=false;wifiStatus="Router conectado";
+      Serial.println("[WIFI] Router OK; red Iwagumi-RGB conservada");
+    }else if(now-wifiAttemptStart>=WIFI_CONNECT_TIMEOUT_MS){
+      wifiStatus="Router no conectado; red local recuperada";
+      wifiFailed=true;switchToLocalOnly();
+    }
+  }
+  if(!wifiAttempting && !wifiFailed && wifiSsid.length() && WiFi.status()==WL_CONNECTED){
+    if(!ntpStarted){
       configTzTime(MADRID_TZ,"pool.ntp.org","time.google.com","es.pool.ntp.org");
       ntpStarted=true;
     }
-    if(WiFi.status()!=WL_CONNECTED && now-lastWifiAttempt>=WIFI_RETRY_MS){
-      WiFi.reconnect();lastWifiAttempt=now;
-    }
+  }else if(!wifiAttempting && !wifiFailed && wifiSsid.length() && ntpStarted && WiFi.status()!=WL_CONNECTED){
+    wifiStatus="Router desconectado; red local activa";
+    wifiFailed=true;switchToLocalOnly();
   }
   // Seguridad: sin reloj NO se envian ordenes ni se busca conectar al fondo.
   if(!clockValid()){delay(10);return;}
