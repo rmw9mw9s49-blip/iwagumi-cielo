@@ -42,7 +42,7 @@ Preferences preferences;
 BLEScan *scanner=nullptr;
 BLEClient *client=nullptr;
 BLERemoteCharacteristic *tx=nullptr;
-LightPoint curve[MAX_POINTS];
+LightPoint cieloSchedulePoints[MAX_POINTS];
 size_t curveCount=DEFAULT_POINT_COUNT;
 LightState lastState={0,0,0,0,false};
 LightState manualState={0,0,0,0,false};
@@ -69,7 +69,7 @@ String serializeCurve(){
   String s;s.reserve(curveCount*22);
   for(size_t i=0;i<curveCount;i++){
     if(i)s+=';';
-    s+=String(curve[i].minute)+","+String(curve[i].r)+","+String(curve[i].g)+","+String(curve[i].b)+","+String(curve[i].brightness);
+    s+=String(cieloSchedulePoints[i].minute)+","+String(cieloSchedulePoints[i].r)+","+String(cieloSchedulePoints[i].g)+","+String(cieloSchedulePoints[i].b)+","+String(cieloSchedulePoints[i].brightness);
   }
   return s;
 }
@@ -91,11 +91,11 @@ bool parseCurve(const String &input,LightPoint *out,size_t &count){
 }
 void loadCurve(){
   curveCount=DEFAULT_POINT_COUNT;
-  for(size_t i=0;i<curveCount;i++)curve[i]=DEFAULT_POINTS[i];
+  for(size_t i=0;i<curveCount;i++)cieloSchedulePoints[i]=DEFAULT_POINTS[i];
   String stored=preferences.getString("curve31","");
   LightPoint loaded[MAX_POINTS];size_t n=0;
   if(parseCurve(stored,loaded,n)){
-    curveCount=n;for(size_t i=0;i<n;i++)curve[i]=loaded[i];
+    curveCount=n;for(size_t i=0;i<n;i++)cieloSchedulePoints[i]=loaded[i];
   }
 }
 void status(){
@@ -117,7 +117,7 @@ void saveCurve(){
   if(!web.hasArg("points") || !parseCurve(web.arg("points"),temp,n)){
     web.send(400,"text/plain; charset=utf-8","Curva invalida; comprueba orden, horas y apagado 24:00.");return;
   }
-  for(size_t i=0;i<n;i++)curve[i]=temp[i];
+  for(size_t i=0;i<n;i++)cieloSchedulePoints[i]=temp[i];
   curveCount=n;
   preferences.putString("curve31",serializeCurve());
   lastTick=0;web.send(200,"text/plain; charset=utf-8","Curva guardada en IWAGUMI CIELO.");
@@ -155,7 +155,7 @@ void setManual(){
   if(web.arg("mode")=="auto"){
     manualMode=false;lastTick=0;web.send(200,"text/plain","Modo automatico reanudado.");return;
   }
-  if(!clockValid() || web.arg("confirm")!="daytime" || secondOfDay()<uint32_t(curve[0].minute)*60 || secondOfDay()>=23UL*3600){
+  if(!clockValid() || web.arg("confirm")!="daytime" || secondOfDay()<uint32_t(cieloSchedulePoints[0].minute)*60 || secondOfDay()>=23UL*3600){
     web.send(403,"text/plain","Prueba manual limitada a 14:30-23:00 con reloj sincronizado.");return;
   }
   if(!web.hasArg("r")||!web.hasArg("g")||!web.hasArg("b")||!web.hasArg("bright")){
@@ -312,7 +312,7 @@ void loop(){
   if(now-lastTick>=SEND_INTERVAL_MS || lastTick==0){
     lastTick=now;
     if(manualMode)applyState(manualState);
-    else applyState(evaluateSchedule(curve,curveCount,secondOfDay()));
+    else applyState(evaluateSchedule(cieloSchedulePoints,curveCount,secondOfDay()));
   }
   delay(10);
 }
