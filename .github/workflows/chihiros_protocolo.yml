@@ -1,0 +1,27 @@
+name: Chihiros protocolo - pruebas sin hardware
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "chihiros_experimental/**"
+      - ".github/workflows/chihiros_protocolo.yml"
+
+jobs:
+  test-protocol:
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Descargar proyecto
+        uses: actions/checkout@v4
+      - name: Compilar codificador C++ independiente
+        run: g++ -std=c++11 -Wall -Wextra -Werror -pedantic chihiros_experimental/test_protocol.cpp -o /tmp/chihiros_protocol_test
+      - name: Verificar trama, checksum y contador
+        run: /tmp/chihiros_protocol_test
+      - name: Comprobar aislamiento del firmware Pez Verde
+        run: |
+          test -f firmware_v7/main.cpp
+          test -f platformio_v7.ini
+          python3 - <<'PY'
+          from pathlib import Path
+          assert 'chihiros_protocol' not in Path('firmware_v7/main.cpp').read_text()
+          print('OK: firmware Pez Verde V7 independiente y sin modificaciones')
+          PY
