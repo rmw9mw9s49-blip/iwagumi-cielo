@@ -1,4 +1,4 @@
-name: Compilar IWAGUMI ATOMS3 Lite
+name: IWAGUMI CIELO definitivo DIO80
 
 on:
   workflow_dispatch:
@@ -40,16 +40,34 @@ jobs:
           test -s "$B/partitions.bin"
           test -s "$BOOTAPP"
           python -m esptool --chip esp32s3 merge_bin \
-            --flash_mode qio --flash_freq 80m --flash_size 8MB \
-            -o IWAGUMI_ATOMS3LITE_COMPLETO.bin \
+            --flash_mode dio --flash_freq 80m --flash_size 8MB \
+            -o IWAGUMI_CIELO_AUTOMATICO_DIO80.bin \
             0x0 "$B/bootloader.bin" \
             0x8000 "$B/partitions.bin" \
             0xe000 "$BOOTAPP" \
             0x10000 "$B/firmware.bin"
-          test -s IWAGUMI_ATOMS3LITE_COMPLETO.bin
+          test -s IWAGUMI_CIELO_AUTOMATICO_DIO80.bin
+      - name: Verificar firmware, horario y panel
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          import re
+          data=Path("IWAGUMI_CIELO_AUTOMATICO_DIO80.bin").read_bytes()
+          print("Cabecera:",data[:4].hex(" "), "tamano:",len(data))
+          assert data[:4] == bytes.fromhex("e9 03 02 3f"), "No coincide con DIO/80MHz/8MB del original"
+          cpp=Path("src/schedule_core.h").read_text()
+          html=Path("src/ui.h").read_text()
+          points=re.findall(r"\{(\d+),(\d+),(\d+),(\d+),(\d+)\}",cpp.split("DEFAULT_POINTS[] = {",1)[1].split("};",1)[0])
+          js=re.findall(r"\[(\d+),(\d+),(\d+),(\d+),(\d+)\]",html.split("const DEFAULT=[",1)[1].split("];",1)[0])
+          assert points == js and len(points) == 28, "La curva del panel debe coincidir con la curva instalada"
+          main=Path("src/main.cpp").read_text()
+          assert "POWER_ON" in main and "POWER_OFF" in main
+          assert "if(clockValid())output(evaluateSchedule" in main
+          print("OK: DIO80; 28 puntos iguales en firmware/panel; ordenes ON y OFF; espera hora valida.")
+          PY
       - name: Guardar firmware instalable
         uses: actions/upload-artifact@v4
         with:
-          name: IWAGUMI_ATOMS3LITE_LISTO_PARA_GRABAR
-          path: IWAGUMI_ATOMS3LITE_COMPLETO.bin
+          name: IWAGUMI_CIELO_AUTOMATICO_DIO80
+          path: IWAGUMI_CIELO_AUTOMATICO_DIO80.bin
           retention-days: 15
