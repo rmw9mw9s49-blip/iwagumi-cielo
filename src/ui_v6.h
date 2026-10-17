@@ -319,6 +319,33 @@ async function sendSimulatorToAquarium(){
   showMessage(answer);
  }catch(e){toastError(e)}
 }
+
+async function playWholeCurveOnAquarium(){
+ pauseSim();
+ if(DEMO)return showMessage('La demostracion del navegador no controla los LED.');
+ if(!statusData?.clockValid||!statusData?.ble){
+   showMessage('Sin hora sincronizada o sin Bluetooth. Comprueba la pestaña AUTO.');
+   return;
+ }
+ if(!confirm('La pantalla Pez Verde recorrera TODA la curva de 24 horas en 2 minutos, incluyendo apagado inicial y final. Los peces deben estar despiertos. Solo se permite entre 14:30 y 23:00. ¿Empezar?'))return;
+ try{
+   const response=await post('/api/demo/start',{points:encodeCurve()});
+   $('simRealStatus').textContent=response;
+   showMessage(response);
+   await pollStatus();
+ }catch(e){toastError(e)}
+}
+async function stopWholeCurveOnAquarium(){
+ if(DEMO)return showMessage('No hay una pantalla fisica conectada.');
+ try{
+   pauseSim();
+   const answer=await post('/api/demo/stop',{});
+   $('simRealStatus').textContent=answer;
+   showMessage(answer);
+   await pollStatus();
+ }catch(e){toastError(e)}
+}
+
 async function backAuto(){try{showMessage(await post('/api/manual',{mode:'auto'}));await pollStatus()}catch(e){toastError(e)}}
 async function quickSync(){
  try{
@@ -356,7 +383,14 @@ function wifiModal(){
 }
 function demoData(){const d=new Date();return {ble:false,wifi:false,clockValid:true,clock:d.toLocaleString('es-ES'),ip:'Demo sin hardware',manual:false,rgb:[0,0,0],brightness:0,points:encodeCurve()}}
 async function pollStatus(){try{let d=DEMO?demoData():await(await fetch('/api/status',{cache:'no-store'})).json();statusData=d;const clock=d.clock||'Sin hora';$('blePill').innerHTML=`<span class="dot ${d.ble?'ok':''}"></span>${d.ble?'Bluetooth OK':'Bluetooth pendiente'}`;
- $('clockSmall').textContent=clock;const timePart=clock.match(/(\d\d:\d\d:\d\d)/);$('liveClock').textContent=timePart?timePart[1]:'--:--:--';$('bleStat').textContent=d.ble?'Conectado':'Desconectado';$('ntpStat').textContent=d.clockValid?'Correcto':'Sin hora';$('wifiStat').textContent=d.wifiConnecting?'Conectando':d.wifi?'Router OK':'Local';$('wifiMessage').textContent=d.wifiStatus||'Red Iwagumi-RGB disponible';$('modeBadge').textContent=d.manual?'VISTA FISICA / MANUAL':'AUTO';$('simLiveStatus').textContent=d.manual?'Vista fisica activa; vuelta a AUTO en '+(d.previewSeconds||'?')+' segundos.':'Vista fisica voluntaria: solo durante la luz diurna (14:30-23:00).';$('currentRGB').textContent=d.rgb.join(' / ')+' · Brillo '+(d.brightness??'?')+' %';$('previewdot').style.background=rgbHex(...d.rgb.map(x=>Math.round(x*(d.brightness||0)/100)));$('ipLabel').textContent='Dirección: '+d.ip;
+ $('clockSmall').textContent=clock;const timePart=clock.match(/(\d\d:\d\d:\d\d)/);$('liveClock').textContent=timePart?timePart[1]:'--:--:--';$('bleStat').textContent=d.ble?'Conectado':'Desconectado';$('ntpStat').textContent=d.clockValid?'Correcto':'Sin hora';$('wifiStat').textContent=d.wifiConnecting?'Conectando':d.wifi?'Router OK':'Local';$('wifiMessage').textContent=d.wifiStatus||'Red Iwagumi-RGB disponible';$('modeBadge').textContent=d.fullDemo?'CURVA 24H':d.manual?'VISTA FISICA / MANUAL':'AUTO';
+ if(d.fullDemo){
+   const progress=Number(d.fullDemoMinute||0);
+   $('simRealStatus').textContent='Reproduciendo: '+timeString(progress)+' · quedan '+d.fullDemoSeconds+' segundos. Si quieres, pulsa Detener.';
+   if(document.querySelector('#simulator.active')){$('simRange').value=Math.min(progress,1439);simView(Math.min(progress,1439));}
+ }else if(d.fullDemoMessage){
+   $('simRealStatus').textContent=d.fullDemoMessage==='Preparado'?'Listo para reproducir con Bluetooth OK.':d.fullDemoMessage;
+ }$('simLiveStatus').textContent=d.manual?'Vista fisica activa; vuelta a AUTO en '+(d.previewSeconds||'?')+' segundos.':'Vista fisica voluntaria: solo durante la luz diurna (14:30-23:00).';$('currentRGB').textContent=d.rgb.join(' / ')+' · Brillo '+(d.brightness??'?')+' %';$('previewdot').style.background=rgbHex(...d.rgb.map(x=>Math.round(x*(d.brightness||0)/100)));$('ipLabel').textContent='Dirección: '+d.ip;
  }catch(e){$('blePill').innerHTML='<span class="dot"></span>Sin conexión';$('clockSmall').textContent='ATOM desconectado';}}
 async function init(){document.querySelectorAll('.tab').forEach(e=>e.addEventListener('click',()=>tab(e.dataset.tab)));
  $('pointSelect').onchange=e=>{selected=Number(e.target.value);fillSliders()};$('pointTimeDirect').onchange=e=>{const minute=timeToMinute(e.target.value);if(!Number.isNaN(minute))selectedTime(minute);else fillSliders()};$('brightness').oninput=e=>{points[selected].brightness=num(e.target.value);$('brightnessText').textContent=e.target.value+' %';updateGraphAndMeta();markChanged()};
@@ -365,9 +399,9 @@ async function init(){document.querySelectorAll('.tab').forEach(e=>e.addEventLis
  $('modalClose').onclick=hideModal;$('modal').onclick=e=>{if(e.target===$('modal'))hideModal()};
  $('helpBtn').onclick=()=>showModal('Cómo funciona','<p class="muted">La gráfica muestra 3 curvas RGB y una curva de brillo hardware (crema discontinua). Selecciona una hora en la barra horizontal o escribe directamente su hora; «Añadir hora» permite indicar cuándo quieres introducir un nuevo punto sin romper la progresión. Los comandos BLE envían color y brillo por separado.</p><p class="muted">La luna esta programada de 23:00 a 00:00 al 1 % (puede variar la percepcion real), luego se apaga. La curva trasera es independiente de tu Chihiros. El ESP32 guarda la programación, obtiene la hora por Wi-Fi y envía los cambios por Bluetooth. Previsualizar solo simula la luz en el teléfono.</p><p class="warningtext">Sin hora valida el ATOM no altera la pantalla. La Wi-Fi domestica es opcional y puede olvidarse sin perder la curva.</p>');
  $('quickSync').onclick=quickSync;$('manualColor').oninput=manualUpdate;$('manualBright').oninput=manualUpdate;$('manualApply').onclick=physicalPreview;$('manualStop').onclick=backAuto;$('goAuto').onclick=backAuto;$('wifiBtn').onclick=wifiModal;
- $('simRange').oninput=e=>{pauseSim();simView(num(e.target.value))};$('simTimeInput').onchange=e=>{const t=timeToMinute(e.target.value);if(!Number.isInteger(t)){simView(Number($('simRange').value));return;}pauseSim();$('simRange').value=t;simView(t)};$('simPhysical').onclick=sendSimulatorToAquarium;$('simToAuto').onclick=backAuto;$('simPlay').onclick=playSim;$('simPause').onclick=pauseSim;$('closeSim').onclick=()=>{pauseSim();$('simCard').style.display='none'};
- window.addEventListener('resize',()=>drawChart());
+ $('simRange').oninput=e=>{pauseSim();simView(num(e.target.value))};$('simRealStart').onclick=playWholeCurveOnAquarium;$('simRealStop').onclick=stopWholeCurveOnAquarium;$('simTimeInput').onchange=e=>{const t=timeToMinute(e.target.value);if(!Number.isInteger(t)){simView(Number($('simRange').value));return;}pauseSim();$('simRange').value=t;simView(t)};$('simPhysical').onclick=sendSimulatorToAquarium;$('simToAuto').onclick=backAuto;$('simPlay').onclick=playSim;$('simPause').onclick=pauseSim;$('closeSim').onclick=()=>{pauseSim();tab('custom')};
+ window.addEventListener('resize',()=>{drawChart();if(document.querySelector('#simulator.active'))draw24Preview()});
  if(!DEMO){try{const response=await fetch('/api/status',{cache:'no-store'});if(!response.ok)throw Error('Sin acceso');const d=await response.json();const arr=parseCurve(d.points);if(!validate(arr))points=arr;else showMessage('Curva inválida recibida; se muestra la propuesta por defecto.')}catch(e){showMessage('No se detecta un ATOM: vista de demostración; los botones no controlarán el acuario.')}}else showMessage('Demostración de interfaz: sin conexión a la pantalla RGB.');
- selected=clamp(selected,0,points.length-1);fillSliders();manualUpdate();pollStatus();setInterval(pollStatus,7000)}
+ selected=clamp(selected,0,points.length-1);fillSliders();manualUpdate();pollStatus();setInterval(pollStatus,1500)}
 init();
 </script></body></html>)IWAGUMI_UI";
