@@ -35,7 +35,8 @@ static const uint8_t POWER_OFF[9]={0x7E,0x07,0x04,0x00,0x00,0x00,0x02,0x01,0xEF}
 static const uint32_t RETRY_BLE_MS=30000;
 static const uint32_t SEND_INTERVAL_MS=4000;
 static const uint32_t HEARTBEAT_MS=240000;
-static const uint32_t WIFI_RETRY_MS=30000;
+static const uint32_t WIFI_CONNECT_TIMEOUT_MS=15000;
+static const uint32_t PREVIEW_DURATION_MS=20000;
 
 WebServer web(80);
 Preferences preferences;
@@ -47,9 +48,13 @@ size_t curveCount=DEFAULT_POINT_COUNT;
 LightState lastState={0,0,0,0,false};
 LightState manualState={0,0,0,0,false};
 bool powerKnown=false, powerIsOn=false, manualMode=false, ntpStarted=false;
-bool wifiApOk=false;
+bool wifiApOk=false,wifiAttempting=false,wifiFailed=false;
+uint32_t wifiAttemptStart=0;
+String wifiStatus="Solo red local";
 uint32_t lastBleAttempt=0,lastTick=0,lastSent=0,lastWifiAttempt=0,manualUntil=0;
 String wifiSsid,wifiPass,bleError="Sin sincronizar hora",fwError="OK";
+void switchToLocalOnly();
+void beginHomeWifi();
 
 void led(uint8_t r,uint8_t g,uint8_t b){neopixelWrite(35,r,g,b);}
 bool clockValid(){return time(nullptr)>1780000000;}
@@ -103,8 +108,10 @@ void status(){
   bool sta=WiFi.status()==WL_CONNECTED;
   String s="{\"ble\":"+boolStr(bleConnected());
   s+=",\"clockValid\":"+boolStr(clockValid())+",\"clock\":\""+clockString()+"\"";
-  s+=",\"wifi\":"+boolStr(sta)+",\"ip\":\""+(sta?WiFi.localIP().toString():WiFi.softAPIP().toString())+"\"";
+  s+=",\"wifi\":"+boolStr(sta)+",\"ip\":\""+WiFi.softAPIP().toString()+"\"";
+  s+=",\"wifiStatus\":\""+wifiStatus+"\",\"wifiConnecting\":"+boolStr(wifiAttempting);
   s+=",\"manual\":"+boolStr(manualMode)+",\"power\":"+boolStr(powerIsOn);
+  s+=",\"previewSeconds\":"+String(manualMode && manualUntil>millis()?(manualUntil-millis()+999)/1000:0);
   s+=",\"bleError\":\""+bleError+"\"";
   s+=",\"rgb\":["+String(lastState.r)+","+String(lastState.g)+","+String(lastState.b)+"]";
   s+=",\"brightness\":"+String(lastState.brightness);
@@ -166,8 +173,9 @@ void setManual(){
     web.send(400,"text/plain","Valores fuera de rango.");return;
   }
   manualState={(uint8_t)r,(uint8_t)g,(uint8_t)b,(uint8_t)bright,bright>0&&(r+g+b)>0};
-  manualMode=true;manualUntil=millis()+30000;lastTick=0;
-  web.send(200,"text/plain","Prueba manual activada durante 30 segundos.");
+  bool fromSimulator=(web.arg("source")=="sim");
+  manualMode=true;manualUntil=millis()+(fromSimulator?PREVIEW_DURATION_MS:30000);lastTick=0;
+  web.send(200,"text/plain",fromSimulator?"Vista fisica de 20 segundos; despues AUTO.":"Prueba manual activada durante 30 segundos.");
 }
 void startWeb(){
   web.on("/",HTTP_GET,[](){if(!authorized())return;web.send_P(200,"text/html; charset=utf-8",UI_HTML);});
@@ -177,6 +185,7 @@ void startWeb(){
   web.on("/api/manual",HTTP_POST,setManual);
   web.on("/api/clock",HTTP_POST,setClock);
   web.on("/api/wifi",HTTP_POST,setWifi);
+  web.on("/api/wifi/forget",HTTP_POST,forgetWifi);
   web.onNotFound([](){if(!authorized())return;web.send(404,"text/plain","No encontrado");});
   web.begin();
 }
