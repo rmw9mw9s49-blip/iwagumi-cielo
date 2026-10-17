@@ -224,6 +224,14 @@ void setManual(){
   web.send(200,"text/plain",fromSimulator?"Vista fisica de 20 segundos; despues AUTO.":"Prueba manual activada durante 30 segundos.");
 }
 
+void reapplyCurrent(){
+  if(!authorized())return;
+  if(!clockValid()){web.send(409,"text/plain","Primero sincroniza hora");return;}
+  if(fullDemoRunning||manualMode){web.send(409,"text/plain","Deten simulacion y vuelve a AUTO");return;}
+  lastSent=0;lastTick=0;
+  txStatus="Reenvio solicitado; pendiente del siguiente ciclo";
+  web.send(200,"text/plain; charset=utf-8","Reenvio del RGB y brillo actuales solicitado. Comprueba contador Tx.");
+}
 void startFullDemo(){
   if(!authorized())return;
   if(!clockValid()||secondOfDay()<(uint32_t)cieloSchedulePoints[0].minute*60UL||secondOfDay()>=23UL*3600UL){
@@ -283,6 +291,7 @@ void startWeb(){
   web.on("/api/wifi/forget",HTTP_POST,forgetWifi);
   web.on("/api/demo/start",HTTP_POST,startFullDemo);
   web.on("/api/demo/stop",HTTP_POST,stopFullDemo);
+  web.on("/api/reapply",HTTP_POST,reapplyCurrent);
   web.onNotFound([](){if(!authorized())return;web.send(404,"text/plain","No encontrado");});
   web.begin();
 }
