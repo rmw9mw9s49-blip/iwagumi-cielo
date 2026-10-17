@@ -1,8 +1,8 @@
 /*
- IWAGUMI CIELO - Primera orden real, voluntaria y controlada
+ IWAGUMI CIELO - Diagnostico COLOR y BRILLO por separado, siempre voluntario
  ATOMS3 Lite C124 - BLUETOOTH ELK-BLEDOB.
  NO ENVIA NADA AL ARRANCAR. SOLO comando tras pulsar boton web.
- Rojo suave y brillo 10%: bytes comprobados previamente con nRF Connect.
+ Rojo puro RGB 255,0,0 solo-color; brillo 10 y 30 por separado.
  OFF: bytes comprobados previamente con nRF Connect.
 */
 #include <Arduino.h>
@@ -21,7 +21,8 @@ static const char *AP_PASSWORD="SoloPrueba26!";
 static const BLEUUID UUID_SERVICE("0000fff0-0000-1000-8000-00805f9b34fb");
 static const BLEUUID UUID_WRITE("0000fff3-0000-1000-8000-00805f9b34fb");
 static const uint8_t BRIGHTNESS_10[9]={0x7E,0x04,0x01,0x0A,0x01,0xFF,0x02,0x01,0xEF};
-static const uint8_t RED_SOFT[9]={0x7E,0x07,0x05,0x03,0x14,0x00,0x00,0x10,0xEF};
+static const uint8_t RED_FULL[9]={0x7E,0x07,0x05,0x03,0xFF,0x00,0x00,0x10,0xEF};
+static const uint8_t BRIGHTNESS_30[9]={0x7E,0x04,0x01,0x1E,0x01,0xFF,0x02,0x01,0xEF};
 static const uint8_t POWER_OFF[9]={0x7E,0x07,0x04,0x00,0x00,0x00,0x02,0x01,0xEF};
 
 WebServer web(80);
@@ -32,19 +33,21 @@ String lastDevice="-";
 int lastSignal=0;
 bool busy=false;
 uint32_t commandCount=0;
-enum Op {CHECK,RED,OFF};
+enum Op {CHECK,RED,BR30,BR10,OFF};
 
 void led(uint8_t r,uint8_t g,uint8_t b){neopixelWrite(35,r,g,b);}
 String esc(String s){s.replace("&","&amp;");s.replace("<","&lt;");s.replace(">","&gt;");s.replace("\"","&quot;");return s;}
 String page(){
  String s="<html><head><meta name='viewport' content='width=device-width,initial-scale=1'><meta charset='UTF-8'>";
  s+="<style>body{background:#101923;color:#f8f8fa;font:18px -apple-system,Arial,sans-serif;margin:26px;line-height:1.5}button{padding:18px;margin:8px 0;border:0;border-radius:12px;background:#83dbb3;color:#08191c;font-size:18px;width:100%;font-weight:600}button.red{background:#ffbdb8}button.off{background:#c9cbd3}small{color:#bdc5cc}</style></head><body>";
- s+="<h2>IWAGUMI - Control Bluetooth</h2>";
+ s+="<h2>IWAGUMI - Color y brillo separados (v2)</h2>";
  s+="<p>Estado: <strong>"+esc(statusText)+"</strong></p>";
  s+="<p>Dispositivo: "+esc(lastDevice)+" (ultima senal "+String(lastSignal)+" dBm)</p>";
  s+="<p>Ordenes de luz solicitadas: "+String(commandCount)+"</p>";
  s+="<form method='POST' action='/check'><button type='submit'>1. Comprobar conexion (sin cambiar luz)</button></form>";
- s+="<form method='POST' action='/red'><button class='red' type='submit'>2. Poner rojo MUY tenue (10%)</button></form>";
+ s+="<form method='POST' action='/red'><button class='red' type='submit'>2. SOLO ROJO (sin cambiar brillo)</button></form>";
+ s+="<form method='POST' action='/br30'><button type='submit'>3. SOLO BRILLO 30% (sin cambiar color)</button></form>";
+ s+="<form method='POST' action='/br10'><button type='submit'>4. SOLO BRILLO 10% (sin cambiar color)</button></form>";
  s+="<form method='POST' action='/off'><button class='off' type='submit'>Apagar fondo (solo si quieres)</button></form>";
  s+="<small>Al encender el dispositivo NO se envian ordenes. Solo al pulsar un boton. Esta version NO restaura el color anterior. Para recuperarlo, abre DuoCo Strip cuando termine la prueba.</small>";
  s+="</body></html>";return s;
@@ -81,10 +84,14 @@ bool connectAndTest(Op op){
    statusText="Conexion FFF0/FFF3 verificada. No se ha enviado ninguna orden.";
  }else{
    if(op==RED){
+      ch->writeValue(const_cast<uint8_t *>(RED_FULL),9,false);
+      statusText="Enviado SOLO COLOR ROJO RGB(255,0,0). No se ha cambiado el brillo.";
+   }else if(op==BR30){
+      ch->writeValue(const_cast<uint8_t *>(BRIGHTNESS_30),9,false);
+      statusText="Enviado SOLO BRILLO 30%. No se ha cambiado el color.";
+   }else if(op==BR10){
       ch->writeValue(const_cast<uint8_t *>(BRIGHTNESS_10),9,false);
-      delay(100);
-      ch->writeValue(const_cast<uint8_t *>(RED_SOFT),9,false);
-      statusText="Enviados BRILLO 10% y ROJO TENUE. Comprueba si la luz ha cambiado.";
+      statusText="Enviado SOLO BRILLO 10%. No se ha cambiado el color.";
    }else{
       ch->writeValue(const_cast<uint8_t *>(POWER_OFF),9,false);
       statusText="Enviada orden APAGAR. Comprueba si la luz se ha apagado.";
@@ -102,6 +109,8 @@ void setup(){
   web.on("/",HTTP_GET,[](){web.send(200,"text/html; charset=utf-8",page());});
   web.on("/check",HTTP_POST,[](){if(!busy)connectAndTest(CHECK);web.sendHeader("Location","/",true);web.send(303,"text/plain","");});
   web.on("/red",HTTP_POST,[](){if(!busy)connectAndTest(RED);web.sendHeader("Location","/",true);web.send(303,"text/plain","");});
+  web.on("/br30",HTTP_POST,[](){if(!busy)connectAndTest(BR30);web.sendHeader("Location","/",true);web.send(303,"text/plain","");});
+  web.on("/br10",HTTP_POST,[](){if(!busy)connectAndTest(BR10);web.sendHeader("Location","/",true);web.send(303,"text/plain","");});
   web.on("/off",HTTP_POST,[](){if(!busy)connectAndTest(OFF);web.sendHeader("Location","/",true);web.send(303,"text/plain","");});
   web.begin();
   BLEDevice::init("IWAGUMI-MANUAL-TEST");
