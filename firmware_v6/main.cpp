@@ -63,6 +63,7 @@ uint32_t lastBleAttempt=0,lastTick=0,lastSent=0,lastWifiAttempt=0,manualUntil=0;
 String wifiSsid,wifiPass,bleError="Sin sincronizar hora",fwError="OK";
 void switchToLocalOnly();
 void beginHomeWifi();
+void applyState(const LightState &desired);
 
 void led(uint8_t r,uint8_t g,uint8_t b){neopixelWrite(35,r,g,b);}
 bool clockValid(){return time(nullptr)>1780000000;}
