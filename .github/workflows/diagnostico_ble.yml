@@ -1,0 +1,48 @@
+name: Diagnostico BLE no invasivo ATOMS3
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "diagnostico_ble/**"
+      - "platformio_ble.ini"
+      - ".github/workflows/diagnostico_ble.yml"
+jobs:
+  compilar:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 35
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: python -m pip install "platformio==6.1.18" "esptool==4.8.1"
+      - name: Compilar BLE SCAN ONLY
+        run: python -m platformio run -c platformio_ble.ini -e diagnostico_ble
+      - name: Crear binario combinado DIO80
+        shell: bash
+        run: |
+          set -euo pipefail
+          B=".pio/build/diagnostico_ble"
+          BOOTAPP="$HOME/.platformio/packages/framework-arduinoespressif32/tools/partitions/boot_app0.bin"
+          test -s "$B/firmware.bin"
+          test -s "$B/bootloader.bin"
+          test -s "$B/partitions.bin"
+          test -s "$BOOTAPP"
+          python -m esptool --chip esp32s3 merge_bin --flash_mode dio --flash_freq 80m --flash_size 8MB \
+            -o IWAGUMI_TEST_BLE_SEGURO_DIO80.bin \
+            0x0 "$B/bootloader.bin" 0x8000 "$B/partitions.bin" 0xe000 "$BOOTAPP" 0x10000 "$B/firmware.bin"
+      - name: Verificar modo flash contra firmware original
+        run: |
+          python - <<'PY'
+          with open("IWAGUMI_TEST_BLE_SEGURO_DIO80.bin","rb") as f:
+              header=f.read(4)
+          print("Cabecera:",header.hex(" "))
+          assert header==bytes.fromhex("e9 03 02 3f"), "Cabecera no coincide con backup original"
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: IWAGUMI_TEST_BLE_SEGURO_DIO80
+          path: IWAGUMI_TEST_BLE_SEGURO_DIO80.bin
+          retention-days: 15
