@@ -70,7 +70,7 @@ function evaluate(minute){if(points.length<2||minute<points[0].minute||minute>=p
  const r=Math.round(mix(a.r,b.r,t)),g=Math.round(mix(a.g,b.g,t)),bl=Math.round(mix(a.b,b.b,t));
  return {r,g,b:bl,on:br>0&&(r+g+bl)>0,brightness:br*100};}}return {r:0,g:0,b:0,on:false,brightness:0};}
 function showMessage(s){$('message').textContent=s;}
-function markChanged(){workingDirty=true;$('saveCurve').textContent='● Guardar cambios en el ATOM';}
+function markChanged(){workingDirty=true;$('saveCurve').textContent='● Guardar cambios en el ATOM';if(document.querySelector('#simulator.active'))requestAnimationFrame(draw24Preview);}
 function setClean(){workingDirty=false;$('saveCurve').textContent='Guardar en el ATOM'}
 function toastError(e){showMessage('Aviso: '+(e&&e.message||e))}
 function fillSliders(){const p=points[selected];$('pointSelect').innerHTML='';points.forEach((v,i)=>{const o=document.createElement('option');o.value=i;o.textContent=timeString(v.minute)+(i===0?' · Inicio':i===points.length-1?' · Fin':'');$('pointSelect').appendChild(o)});$('pointSelect').value=selected;
@@ -152,7 +152,7 @@ function deletePoint(){
  if(!confirm('¿Eliminar el momento '+timeString(points[selected].minute)+'?'))return;
  points.splice(selected,1);selected=Math.min(selected,points.length-2);fillSliders();markChanged();
 }
-function tab(id){document.querySelectorAll('.tab').forEach(x=>x.classList.toggle('active',x.dataset.tab===id));document.querySelectorAll('.panel').forEach(x=>x.classList.toggle('active',x.id===id));if(id==='custom')requestAnimationFrame(drawChart);if(id==='auto')pollStatus();}
+function tab(id){document.querySelectorAll('.tab').forEach(x=>x.classList.toggle('active',x.dataset.tab===id));document.querySelectorAll('.panel').forEach(x=>x.classList.toggle('active',x.id===id));if(id==='custom')requestAnimationFrame(drawChart);if(id==='simulator')requestAnimationFrame(draw24Preview);if(id==='auto')pollStatus();}
 
 function drawChart(){
  const can=$('graph');if(!can)return;
@@ -224,15 +224,60 @@ function simView(minute){
  $('simSwatch').style.background=rgbHex(v.r,v.g,v.b);
  $('simDim').style.background=estimatedHex(v.r,v.g,v.b,v.brightness);
  $('simClock').textContent=timeString(t);
+ $('simMarker').style.left=(100*t/1440)+'%';
  $('simTimeInput').value=timeString(t);
  $('simInfo').textContent=v.on
   ? 'RGB '+v.r+' / '+v.g+' / '+v.b+' · Brillo real '+Math.round(v.brightness)+' %'
   : 'Luz apagada según la curva';
 }
+
+function draw24Preview(){
+ const strip=$('simColorTimeline');
+ if(!strip)return;
+ const stops=[];
+ for(let minute=0;minute<=1440;minute+=10){
+   const state=evaluate(Math.min(1439,minute));
+   const color=state.on?estimatedHex(state.r,state.g,state.b,Math.max(1,state.brightness)):'#101114';
+   stops.push(color+' '+(minute/1440*100).toFixed(2)+'%');
+ }
+ strip.style.background='linear-gradient(to right,'+stops.join(',')+')';
+ const canvas=$('sim24Chart'),rect=canvas.getBoundingClientRect();if(rect.width<15)return;
+ const scale=Math.min(window.devicePixelRatio||1,2);
+ canvas.width=Math.round(rect.width*scale);canvas.height=Math.round(rect.height*scale);
+ const ctx=canvas.getContext('2d');ctx.scale(scale,scale);
+ const w=rect.width,h=rect.height,left=30,right=10,top=9,bottom=22,W=w-left-right,H=h-top-bottom;
+ ctx.clearRect(0,0,w,h);
+ for(let hour=0;hour<=24;hour+=3){
+   const x=left+W*hour/24;ctx.beginPath();ctx.moveTo(x,top);ctx.lineTo(x,top+H);ctx.strokeStyle='#343943';ctx.lineWidth=1;ctx.stroke();
+   ctx.font='10px -apple-system,Arial';ctx.fillStyle='#a9adb9';ctx.textAlign='center';ctx.fillText(hour+'h',x,h-7);
+ }
+ for(let v=0;v<=100;v+=25){
+   const y=top+H*(1-v/100);ctx.beginPath();ctx.moveTo(left,y);ctx.lineTo(w-right,y);ctx.strokeStyle='#363a42';ctx.stroke();
+   ctx.fillStyle='#aaaeb9';ctx.textAlign='right';ctx.fillText(v,left-5,y+3);
+ }
+ const channels=[['r','#fb5863'],['g','#7dd682'],['b','#679eff']];
+ for(const [key,color] of channels){
+   ctx.beginPath();ctx.strokeStyle=color;ctx.lineWidth=1.7;
+   for(let minute=0;minute<=1440;minute+=5){
+     const state=evaluate(Math.min(1439,minute));
+     const v=state.on?state[key]/255*100:0;
+     const x=left+W*minute/1440,y=top+H*(1-v/100);
+     if(minute===0)ctx.moveTo(x,y);else ctx.lineTo(x,y);
+   }
+   ctx.stroke();
+ }
+ ctx.strokeStyle='#f4dbb6';ctx.lineWidth=2;ctx.setLineDash([4,3]);ctx.beginPath();
+ for(let minute=0;minute<=1440;minute+=5){
+   const v=evaluate(Math.min(1439,minute)).brightness;
+   const x=left+W*minute/1440,y=top+H*(1-v/100);
+   if(minute===0)ctx.moveTo(x,y);else ctx.lineTo(x,y);
+ }
+ ctx.stroke();ctx.setLineDash([]);
+}
+
 function pauseSim(){if(simTimer)clearInterval(simTimer);simTimer=null;}
 function openSim(){
- $('simCard').style.display='block';
- $('simCard').scrollIntoView({behavior:'smooth'});
+ tab('simulator');
  const initial=Math.max(points[0].minute+10,900);
  $('simRange').value=Math.min(initial,1439);
  simView(Number($('simRange').value));
