@@ -1,0 +1,78 @@
+name: IWAGUMI CIELO ESTABLE reconstruido
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "firmware_estable/**"
+      - "platformio_cielo_estable.ini"
+      - "src/schedule_core.h"
+      - "src/ui.h"
+      - "test/**"
+      - ".github/workflows/cielo_estable.yml"
+jobs:
+  compilar:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 35
+    permissions:
+      contents: read
+    steps:
+      - name: Obtener proyecto
+        uses: actions/checkout@v4
+      - name: Preparar Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Herramientas
+        run: python -m pip install "platformio==6.1.18" "esptool==4.8.1"
+      - name: Test horario 28 puntos
+        run: |
+          g++ -std=c++11 -Isrc test/test_schedule.cpp -o /tmp/iwagumi_test
+          /tmp/iwagumi_test
+      - name: Compilar desde base manual probada
+        run: python -m platformio run -c platformio_cielo_estable.ini -e cielo
+      - name: Crear imagen completa DIO 80MHz 8MB
+        shell: bash
+        run: |
+          set -euo pipefail
+          B=".pio/build/cielo"
+          BOOTAPP="$HOME/.platformio/packages/framework-arduinoespressif32/tools/partitions/boot_app0.bin"
+          test -s "$B/firmware.bin"
+          test -s "$B/bootloader.bin"
+          test -s "$B/partitions.bin"
+          test -s "$BOOTAPP"
+          python -m esptool --chip esp32s3 merge_bin \
+            --flash_mode dio --flash_freq 80m --flash_size 8MB \
+            -o IWAGUMI_CIELO_ESTABLE_RECONSTRUIDO_DIO80.bin \
+            0x0 "$B/bootloader.bin" \
+            0x8000 "$B/partitions.bin" \
+            0xe000 "$BOOTAPP" \
+            0x10000 "$B/firmware.bin"
+      - name: Validar imagen, curva y salvaguardas
+        run: |
+          python - <<'PY'
+          import re
+          from pathlib import Path
+          p=Path("IWAGUMI_CIELO_ESTABLE_RECONSTRUIDO_DIO80.bin")
+          b=p.read_bytes()
+          print("Cabecera imagen:",b[:4].hex(' '),"bytes:",len(b))
+          assert b[:4] == bytes.fromhex("e9 03 02 3f"), "Incorrecto modo/tam. flash"
+          src=Path("firmware_estable/main.cpp").read_text()
+          hdr=Path("src/schedule_core.h").read_text()
+          ui=Path("src/ui.h").read_text()
+          pts=re.findall(r'\{(\d+),(\d+),(\d+),(\d+),(\d+)\}',hdr.split("DEFAULT_POINTS[] = {",1)[1].split("};",1)[0])
+          ui_pts=re.findall(r'\[(\d+),(\d+),(\d+),(\d+),(\d+)\]',ui.split("const DEFAULT=[",1)[1].split("];",1)[0])
+          assert pts == ui_pts and len(pts)==28, "Diferencia entre curva compilada e interfaz"
+          assert 'WiFi.mode(WIFI_AP);' in src and 'WiFi.softAP(AP_NAME,AP_PASS,1,0,2)' in src
+          assert 'void led(' in src and 'led(0,15,0)' in src
+          assert 'if(!clockValid()){delay(10);return;}' in src
+          assert 'writeFrame(POWER_ON)' in src and 'writeFrame(POWER_OFF)' in src
+          assert 'writeColor(desired)' in src and 'writeBrightness(desired.brightness)' in src
+          assert 'void setClock()' in src and 'void setWifi()' in src
+          print("OK: DIO80, LED/AP, 28 puntos, sin ordenes sin hora, BLE y encendido.")
+          PY
+      - name: Entregar ZIP instalable
+        uses: actions/upload-artifact@v4
+        with:
+          name: IWAGUMI_CIELO_ESTABLE_RECONSTRUIDO_DIO80
+          path: IWAGUMI_CIELO_ESTABLE_RECONSTRUIDO_DIO80.bin
+          retention-days: 15
