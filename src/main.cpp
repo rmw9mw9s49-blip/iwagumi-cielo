@@ -1,9 +1,9 @@
 /*
- * IWAGUMI CIELO v3.1-S3
+ * IWAGUMI CIELO v4.0-S3
  * M5Stack ATOMS3 Lite C124 / ESP32-S3.
  * Luz de fondo Pez Verde BLE ELK-BLEDOB. Chihiros continua independiente.
- * Brillo hardware 10% y 30%, RGB y OFF verificados por el usuario con nRF Connect.
- * ON, reconexion BLE y brillo luna al 1% pendientes de prueba real.
+ * Color RGB, brillo 10/30% y OFF verificados fisicamente desde ATOMS3.
+ * POWER_ON incluido en secuencia automatica; ON y 1% lunar aun no verificados.
  */
 #include <Arduino.h>
 #include <WiFi.h>
@@ -24,7 +24,7 @@ static const char *AP_NAME="Iwagumi-RGB";
 static const char *AP_PASS="AcuarioRGB26!";
 static const char *WEB_USER="iwagumi";
 static const char *WEB_PASS="AcuarioRGB26!";
-static const char *BLE_NAME="ELK-BLEDOB";
+static const char *BLE_MATCH="BLEDOB";
 static const char *MADRID_TZ="CET-1CEST,M3.5.0/2,M10.5.0/3";
 static const uint32_t BLE_RETRY=45000, SEND_PERIOD=5000, HEARTBEAT=240000;
 static const BLEUUID SERVICE_UUID("0000fff0-0000-1000-8000-00805f9b34fb");
@@ -89,23 +89,21 @@ static void loadCurve(){
   if(decodePoints(saved,tmp,n)){pointCount=n;for(size_t i=0;i<n;i++)points[i]=tmp[i];}
 }
 
-class SearchCallbacks: public BLEAdvertisedDeviceCallbacks {
-  void onResult(BLEAdvertisedDevice dev) override{
-    if(dev.haveName() && dev.getName()==BLE_NAME){
-      if(candidate)delete candidate;
-      candidate=new BLEAdvertisedDevice(dev);
-      BLEDevice::getScan()->stop();
-    }
-  }
-};
-static SearchCallbacks callbacks;
-
 static bool connectBackground(){
   bleTx=nullptr;
   if(bleClient && bleClient->isConnected())bleClient->disconnect();
   if(candidate){delete candidate;candidate=nullptr;}
-  Serial.println("[BLE] Buscando ELK-BLEDOB...");
-  bleScanner->start(4,false);
+  Serial.println("[BLE] Buscando BLEDOB...");
+  // Misma forma de escaneo y seleccion que funciono en el diagnostico real.
+  BLEScanResults results=bleScanner->start(4,false);
+  for(int i=0;i<results.getCount();i++){
+    BLEAdvertisedDevice d=results.getDevice(i);
+    if(!d.haveName())continue;
+    String name=String(d.getName().c_str());name.toUpperCase();
+    if(name.indexOf(BLE_MATCH)<0)continue;
+    candidate=new BLEAdvertisedDevice(d);
+    break;
+  }
   bleScanner->clearResults();
   if(!candidate){bleError="Pantalla no encontrada. Cierra DuoCo Strip.";return false;}
   if(!bleClient)bleClient=BLEDevice::createClient();
@@ -148,10 +146,13 @@ static void output(const LightState& target){
     return;
   }
   if(!powerKnown || !powerOn){
-    // Primer encendido: poner color negro y brillo minimo antes de la orden ON
-    LightState black={0,0,0,1,false};
-    if(!writeColor(black)||!writeBrightness(1)||!writeFrame(POWER_ON))return;
-    if(!writeBrightness(target.brightness)||!writeColor(target))return;
+    // Antes probamos que color y brillo NO encienden una pantalla apagada.
+    // Encender primero, despues fijar brillo y color por separado.
+    if(!writeFrame(POWER_ON))return;
+    delay(100);
+    if(!writeBrightness(target.brightness))return;
+    delay(100);
+    if(!writeColor(target))return;
     powerKnown=true;powerOn=true;lastState=target;lastSend=now;return;
   }
   bool colorChanged=heartbeat||target.r!=lastState.r||target.g!=lastState.g||target.b!=lastState.b;
@@ -245,7 +246,7 @@ static void serverSetup(){
 }
 void setup(){
   Serial.begin(115200);delay(300);
-  Serial.println("IWAGUMI CIELO v3.1-S3");
+  Serial.println("IWAGUMI CIELO v4.0-S3 DIO80");
   preferences.begin("iwagumi-rgb",false);
   loadCurve();
   wifiSsid=preferences.getString("wifiSsid","");
@@ -258,7 +259,6 @@ void setup(){
   BLEDevice::init("Iwagumi-ATOMS3");
   bleScanner=BLEDevice::getScan();
   bleScanner->setActiveScan(true);
-  bleScanner->setAdvertisedDeviceCallbacks(&callbacks,false);
   bleScanner->setInterval(100);bleScanner->setWindow(80);
   lastBle=millis()-BLE_RETRY;
   Serial.println("AP Iwagumi-RGB y panel 192.168.4.1 preparados");
@@ -280,10 +280,10 @@ void loop(){
   uint32_t cycle=(clockValid() && secOfDay()>=23*3600+59*60)?500:SEND_PERIOD;
   if(!lastTick||now-lastTick>=cycle){
     lastTick=now;
-    LightState target={0,0,0,0,false};
-    if(manualMode)target=manualState;
-    else if(clockValid())target=evaluateSchedule(points,pointCount,secOfDay());
-    output(target);
+    // Sin reloj, no alterar la luz: esperar sincronizacion del telefono o NTP.
+    // Asi no apagamos accidentalmente el acuario tras un corte de corriente.
+    if(manualMode)output(manualState);
+    else if(clockValid())output(evaluateSchedule(points,pointCount,secOfDay()));
   }
   delay(5);
 }
