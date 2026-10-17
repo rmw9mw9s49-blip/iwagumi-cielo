@@ -71,10 +71,14 @@ String wifiSsid,wifiPass,bleError="Sin sincronizar hora",fwError="OK";
 BLEClient *chClient=nullptr;
 BLEAdvertisedDevice *chTarget=nullptr;
 BLERemoteCharacteristic *chTx=nullptr;
-enum ChPhase:uint8_t{CH_IDLE,CH_RAMP,CH_RESTORE};
+enum ChPhase:uint8_t{CH_IDLE,CH_RAMP,CH_RESTORE,CH_PREVIEW};
 ChPhase chPhase=CH_IDLE;
 uint32_t chLastStep=0,chRetryAfter=0;
 uint8_t chStep=0;
+uint8_t chRed=1,chGreen=0,chBlue=0;
+uint32_t chHoldUntil=0;
+bool chPreviewSent=false;
+static const uint32_t CH_PREVIEW_MS=8000UL;
 uint16_t chMessageId=0x0030;
 bool chRestorePending=false;
 String chStatus="Prueba Chihiros aun no iniciada";
@@ -315,6 +319,35 @@ void chihirosStart(){
   chStatus="Prueba de 7 pasos sin limite horario; recuperara AUTO";
   web.send(200,"text/plain; charset=utf-8","Prueba Chihiros iniciada a cualquier hora. Vuelve a AUTO en unos 12 segundos.");
 }
+void chihirosManualPreview(){
+  if(!authorized())return;
+  if(!clockValid() || web.arg("confirm")!="anyhour"){
+    web.send(403,"text/plain; charset=utf-8","Sincroniza hora y confirma prueba RGB temporal (8 segundos).");return;
+  }
+  if(chPhase!=CH_IDLE || chRestorePending || fullDemoRunning || manualMode){
+    web.send(409,"text/plain; charset=utf-8","Ya hay una prueba activa. Detenla antes.");return;
+  }
+  if(!web.hasArg("r")||!web.hasArg("g")||!web.hasArg("b")){
+    web.send(400,"text/plain","Faltan valores R G B.");return;
+  }
+  String rs=web.arg("r"),gs=web.arg("g"),bs=web.arg("b");
+  String vals[3]={rs,gs,bs};
+  for(const String &v:vals){
+    if(!v.length()){web.send(400,"text/plain","Introduce un numero para cada canal.");return;}
+    for(size_t i=0;i<v.length();i++){
+      if(v[i]<'0'||v[i]>'9'){web.send(400,"text/plain","Valores enteros de 0 a 100.");return;}
+    }
+  }
+  long r=rs.toInt(),g=gs.toInt(),b=bs.toInt();
+  if(r>100 || g>100 || b>100){
+    web.send(400,"text/plain","Chihiros utiliza valores RGB de 0 a 100.");return;
+  }
+  chRed=(uint8_t)r;chGreen=(uint8_t)g;chBlue=(uint8_t)b;
+  chPreviewSent=false;chHoldUntil=0;chLastStep=0;chRetryAfter=0;
+  chPhase=CH_PREVIEW;
+  chStatus="Vista RGB Chihiros pendiente de transmitir";
+  web.send(200,"text/plain; charset=utf-8","Vista Chihiros RGB solicitada; duracion maxima 8 s antes de AUTO.");
+}
 void chihirosStop(){
   if(!authorized())return;
   if(chPhase==CH_IDLE && !chRestorePending){
@@ -337,6 +370,7 @@ void startWeb(){
   web.on("/api/demo/stop",HTTP_POST,stopFullDemo);
   web.on("/api/reapply",HTTP_POST,reapplyCurrent);
   web.on("/api/chihiros/start",HTTP_POST,chihirosStart);
+  web.on("/api/chihiros/manual",HTTP_POST,chihirosManualPreview);
   web.on("/api/chihiros/stop",HTTP_POST,chihirosStop);
   web.onNotFound([](){if(!authorized())return;web.send(404,"text/plain","No encontrado");});
   web.begin();
@@ -518,6 +552,33 @@ void chihirosTick(uint32_t now){
   return;
  }
  // La rampa solo existe cuando el usuario pulsa el boton en horario seguro.
+ if(chPhase==CH_PREVIEW){
+    if(chPreviewSent){
+      if((int32_t)(now-chHoldUntil)>=0){
+        chPhase=CH_RESTORE;chRetryAfter=0;
+        chStatus="Vista de 8 segundos finalizada; restaurando AUTO";
+      }
+      return;
+    }
+    if(!chConnect()){
+      chFailures++;chDisconnect();chPhase=CH_IDLE;
+      chStatus="No conecta Chihiros; no se han enviado colores";return;
+    }
+    if(!chRestorePending){
+      preferences.putBool("chAutoRestore",true);
+      chRestorePending=true;
+    }
+    bool sent=chManual(1,chGreen) && chManual(2,chBlue) && chManual(0,chRed);
+    chDisconnect();
+    if(!sent){
+      chFailures++;chPhase=CH_RESTORE;chRetryAfter=0;
+      chStatus="Error al enviar RGB; restaurando AUTO";return;
+    }
+    chHoldUntil=millis()+CH_PREVIEW_MS;
+    chPreviewSent=true;
+    chStatus="Chihiros RGB "+String(chRed)+"/"+String(chGreen)+"/"+String(chBlue)+" por 8 s; despues AUTO";
+    return;
+  }
  if(chPhase!=CH_RAMP)return;
  if(!clockValid()){
   chPhase=CH_RESTORE;chRetryAfter=0;return;
