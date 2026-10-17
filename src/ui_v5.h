@@ -217,12 +217,62 @@ function saveAs(){showModal('Guardar como…','<div class="stack"><label>Nombre 
  $('saveProfile').onclick=()=>{const n=$('profileName').value.trim();if(!n)return showMessage('Escribe un nombre.');const ps=localPresets();ps[n]=points;localStorage.setItem('iwagumi-presets-v31',JSON.stringify(ps));hideModal();showMessage(`Perfil «${n}» guardado en Safari.`)};
  $('exportProfile').onclick=()=>{const blob=new Blob([JSON.stringify({name:$('profileName').value,version:3.1,points},null,2)],{type:'application/json'});const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='iwagumi-perfil.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);hideModal();showMessage('Perfil exportado.')};});}
 function loadProfile(){const all=localPresets();showModal('Cargar perfil',`<div class="stack"><label>Perfiles guardados<select id="savedProfiles"></select></label><button class="btn primary" id="loadStored">Cargar perfil del navegador</button><label>O importa un archivo .json<input type="file" id="importFile" accept=".json,application/json"></label><p class="muted">Se carga para editar; no se envía al ATOM hasta guardar.</p></div>`,()=>{const sel=$('savedProfiles');Object.keys(all).forEach(n=>{let o=document.createElement('option');o.textContent=n;o.value=n;sel.append(o)});$('loadStored').disabled=!Object.keys(all).length;$('loadStored').onclick=()=>{const p=structuredClone(all[sel.value]);const err=validate(p);if(err)return showMessage(err);points=p;selected=clamp(selected,0,points.length-1);fillSliders();markChanged();hideModal()};$('importFile').onchange=async e=>{try{const f=e.target.files[0];if(!f)return;const val=JSON.parse(await f.text());const p=val.points;const err=validate(p);if(err)throw Error(err);points=p;selected=0;fillSliders();markChanged();hideModal();showMessage('Perfil importado, pendiente de guardar en ATOM.')}catch(e){toastError(e)}}})}
-function simView(minute){let v=evaluate(minute);$('simSwatch').style.background=rgbHex(Math.round(v.r*v.brightness/100),Math.round(v.g*v.brightness/100),Math.round(v.b*v.brightness/100));$('simClock').textContent=timeString(minute);$('simInfo').textContent=`Color RGB ${v.r} / ${v.g} / ${v.b} · Brillo hardware ${Math.round(v.brightness)} %`;}
-function pauseSim(){if(simTimer)clearInterval(simTimer);simTimer=null}
-function openSim(){$('simCard').style.display='block';$('simCard').scrollIntoView({behavior:'smooth'});$('simRange').value=points[0].minute;simView(points[0].minute)}
-function playSim(){pauseSim();const start=Date.now();simTimer=setInterval(()=>{let elapsed=(Date.now()-start)/30000;if(elapsed>=1){pauseSim();return}let t=Math.round(elapsed*1440);$('simRange').value=t;simView(t)},100)}
-function manualUpdate(){const [r,g,b]=hexRGB($('manualColor').value),br=num($('manualBright').value);$('manualRGB').textContent=`${r} / ${g} / ${b}`;$('manualBrightText').textContent=br+' %';$('manualSwatch').style.background=rgbHex(Math.round(r*br/100),Math.round(g*br/100),Math.round(b*br/100))}
-async function physicalPreview(){if(!confirm('La pantalla se encenderá durante 30 segundos. ¿Los peces están despiertos y es horario diurno?'))return;try{const [r,g,b]=hexRGB($('manualColor').value);showMessage(await post('/api/manual',{r,g,b,bright:$('manualBright').value,confirm:'daytime'}));}catch(e){toastError(e)}}
+
+function simView(minute){
+ const t=clamp(Math.round(minute),0,1439),v=evaluate(t);
+ $('simSwatch').style.background=rgbHex(v.r,v.g,v.b);
+ $('simDim').style.background=estimatedHex(v.r,v.g,v.b,v.brightness);
+ $('simClock').textContent=timeString(t);
+ $('simTimeInput').value=timeString(t);
+ $('simInfo').textContent=v.on
+  ? 'RGB '+v.r+' / '+v.g+' / '+v.b+' · Brillo real '+Math.round(v.brightness)+' %'
+  : 'Luz apagada según la curva';
+}
+function pauseSim(){if(simTimer)clearInterval(simTimer);simTimer=null;}
+function openSim(){
+ $('simCard').style.display='block';
+ $('simCard').scrollIntoView({behavior:'smooth'});
+ const initial=Math.max(points[0].minute+10,900);
+ $('simRange').value=Math.min(initial,1439);
+ simView(Number($('simRange').value));
+}
+function playSim(){
+ pauseSim();const start=Date.now();
+ simTimer=setInterval(()=>{
+  const elapsed=(Date.now()-start)/30000;
+  if(elapsed>=1){pauseSim();return;}
+  const t=Math.min(1439,Math.floor(elapsed*1440));
+  $('simRange').value=t;simView(t);
+ },100);
+}
+function manualUpdate(){
+ const [r,g,b]=hexRGB($('manualColor').value),bright=num($('manualBright').value);
+ $('manualRGB').textContent=r+' / '+g+' / '+b;
+ $('manualBrightText').textContent=bright+' %';
+ $('manualSwatch').style.background=rgbHex(r,g,b);
+ $('manualDim').style.background=estimatedHex(r,g,b,bright);
+}
+async function physicalPreview(){
+ if(!confirm('Esta prueba cambia la luz real durante 30 segundos. ¿Los peces estan despiertos y es horario diurno?'))return;
+ try{
+  const [r,g,b]=hexRGB($('manualColor').value);
+  showMessage(await post('/api/manual',{r,g,b,bright:$('manualBright').value,confirm:'daytime'}));
+ }catch(e){toastError(e);}
+}
+async function sendSimulatorToAquarium(){
+ pauseSim();
+ const t=Number($('simRange').value),v=evaluate(t);
+ if(!v.on || !v.brightness)return showMessage('En esta hora la luz esta apagada. Elige una hora con iluminación.');
+ if(DEMO)return showMessage('Sin ATOMS3 conectado: vista de demostracion.');
+ if(!statusData?.clockValid || !statusData?.ble)
+   return showMessage('Para la vista fisica necesitas la hora sincronizada y Bluetooth OK.');
+ if(!confirm('¿Mostrar las '+timeString(t)+' en Pez Verde durante 20 segundos? El horario habitual volverá automáticamente. Solo hazlo con los peces despiertos.'))return;
+ try{
+  const answer=await post('/api/manual',{r:v.r,g:v.g,b:v.b,bright:Math.round(v.brightness),confirm:'daytime',source:'sim'});
+  $('simLiveStatus').textContent=answer;
+  showMessage(answer);
+ }catch(e){toastError(e)}
+}
 async function backAuto(){try{showMessage(await post('/api/manual',{mode:'auto'}));await pollStatus()}catch(e){toastError(e)}}
 async function quickSync(){
  try{
@@ -243,7 +293,7 @@ async function init(){document.querySelectorAll('.tab').forEach(e=>e.addEventLis
  $('modalClose').onclick=hideModal;$('modal').onclick=e=>{if(e.target===$('modal'))hideModal()};
  $('helpBtn').onclick=()=>showModal('Cómo funciona','<p class="muted">La gráfica muestra 3 curvas de COLOR RGB sin atenuar y la cuarta curva de BRILLO HARDWARE independiente (línea crema discontinua). Toca los puntos o selecciónalos en «Punto» y ajusta rojo, verde, azul, brillo real y hora. Se envían órdenes Bluetooth independientes para ambos parámetros.</p><p class="muted">La luna permanece del 23:00 al 00:00 al 1 % (pendiente de verificación física), luego se apaga. La curva trasera es independiente de tu Chihiros. El ESP32 guarda la programación, obtiene la hora por Wi-Fi y envía los cambios por Bluetooth. Previsualizar solo simula la luz en el teléfono.</p><p class="warningtext">Si todavía no se ha sincronizado la hora, el ATOM no modifica la pantalla hasta obtener una hora válida. Configura Wi-Fi 2,4 GHz para mantener la programación después de cortes de corriente.</p>');
  $('quickSync').onclick=quickSync;$('manualColor').oninput=manualUpdate;$('manualBright').oninput=manualUpdate;$('manualApply').onclick=physicalPreview;$('manualStop').onclick=backAuto;$('goAuto').onclick=backAuto;$('wifiBtn').onclick=wifiModal;
- $('simRange').oninput=e=>{pauseSim();simView(num(e.target.value))};$('simPlay').onclick=playSim;$('simPause').onclick=pauseSim;$('closeSim').onclick=()=>{pauseSim();$('simCard').style.display='none'};
+ $('simRange').oninput=e=>{pauseSim();simView(num(e.target.value))};$('simTimeInput').onchange=e=>{const t=timeToMinute(e.target.value);if(!Number.isInteger(t)){simView(Number($('simRange').value));return;}pauseSim();$('simRange').value=t;simView(t)};$('simPhysical').onclick=sendSimulatorToAquarium;$('simToAuto').onclick=backAuto;$('simPlay').onclick=playSim;$('simPause').onclick=pauseSim;$('closeSim').onclick=()=>{pauseSim();$('simCard').style.display='none'};
  window.addEventListener('resize',()=>drawChart());
  if(!DEMO){try{const response=await fetch('/api/status',{cache:'no-store'});if(!response.ok)throw Error('Sin acceso');const d=await response.json();const arr=parseCurve(d.points);if(!validate(arr))points=arr;else showMessage('Curva inválida recibida; se muestra la propuesta por defecto.')}catch(e){showMessage('No se detecta un ATOM: vista de demostración; los botones no controlarán el acuario.')}}else showMessage('Demostración de interfaz: sin conexión a la pantalla RGB.');
  selected=clamp(selected,0,points.length-1);fillSliders();manualUpdate();pollStatus();setInterval(pollStatus,7000)}
