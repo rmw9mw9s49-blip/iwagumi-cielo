@@ -16,6 +16,7 @@ static const BLEUUID UUID_SERVICE("0000fff0-0000-1000-8000-00805f9b34fb");
 static const BLEUUID UUID_CHAR("0000fff3-0000-1000-8000-00805f9b34fb");
 WebServer server(80);
 BLEScan *scanner=nullptr;
+BLEClient *client=nullptr;
 String stage="Esperando",deviceName="Sin identificar",detail="Se iniciara la busqueda";
 bool found=false,connected=false,service=false,characteristic=false,writeNoRsp=false,done=false;
 int lastRSSI=0,scans=0;
@@ -51,7 +52,7 @@ void runCheck(){
   if(u.indexOf("BLEDOB")<0)continue;
   found=true;deviceName=nm;lastRSSI=d.getRSSI();
   stage="Pantalla encontrada, conectando";detail="Probando enlace GATT sin enviar comandos";
-  BLEClient *client=BLEDevice::createClient();
+  if(!client)client=BLEDevice::createClient();
   if(!client){stage="No se pudo crear cliente BLE";detail="Memoria o inicializacion";break;}
   if(client->connect(&d)){
     connected=true;
@@ -74,7 +75,6 @@ void runCheck(){
     stage="Detectada, conexion rechazada";detail="Cierra DuoCo Strip y evita otras conexiones simultaneas";
     led(20,0,3);
   }
-  BLEDevice::deleteClient(client);
   break;
  }
  scanner->clearResults();
