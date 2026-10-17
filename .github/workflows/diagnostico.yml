@@ -30,7 +30,7 @@ jobs:
           test -s "$B/bootloader.bin"
           test -s "$B/partitions.bin"
           test -s "$BOOTAPP"
-          python -m esptool --chip esp32s3 merge_bin --flash_mode dio --flash_freq 40m --flash_size 8MB \
+          python -m esptool --chip esp32s3 merge_bin --flash_mode qio --flash_freq 80m --flash_size 8MB \
             -o IWAGUMI_DIAGNOSTICO_ATOMS3LITE.bin \
             0x0 "$B/bootloader.bin" 0x8000 "$B/partitions.bin" 0xe000 "$BOOTAPP" 0x10000 "$B/firmware.bin"
       - uses: actions/upload-artifact@v4
