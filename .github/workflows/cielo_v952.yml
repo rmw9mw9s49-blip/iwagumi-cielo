@@ -1,0 +1,122 @@
+name: IWAGUMI CIELO 9.5.2 - OTA botón habilitado y nube privada
+on:
+  push:
+    paths:
+      - "firmware_v952/**"
+      - "src/cielo952_*"
+      - "src/ui_v952.h"
+      - "src/service_v952.h"
+      - "platformio_v952.ini"
+      - "cloudflare/**"
+      - ".github/workflows/cielo_v952.yml"
+  workflow_dispatch:
+
+jobs:
+  construir:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Instalar PlatformIO y esptool
+        run: python -m pip install "platformio==6.1.18" "esptool==4.8.1"
+      - name: Validar experiencia e invariantes
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          import re,subprocess,tempfile
+          ui=Path('src/ui_v952.h').read_text()
+          main=Path('firmware_v952/main.cpp').read_text()
+          report=Path('src/cielo952_report.h').read_text()
+          sync=Path('src/cielo95_cloud.h').read_text()
+          worker=Path('cloudflare/cielo-diagnostico-worker.mjs').read_text()
+          ca=Path('src/cielo95_cloud_ca.h').read_text()
+          assert 'src/cielo952_report.h' in main and 'src/cielo95_cloud.h' in main
+          assert '/api/diagnostico/maestro' in main and '/api/diagnostico/nube/sincronizar' in main
+          assert 'cielo95CloudTick()' in main and 'cieloPulse();' in main
+          assert 'cielo95ReportJson()' in report and 'LittleFS.open(SRV_CURRENT' in report
+          assert 'homePass' not in report and 'AP_PASS' not in report
+          for field in ['heap_free','largest_heap_block','reset_reason','wifi_disconnects','chihiros','pez_verde','github_check','events']:
+             assert field in report,field
+          for field in ['id="diagView"','id="diagSync"','id="diagDownload"','id="diagCloudStatus"','id="diagAdvanced"']:
+             assert field in ui,field
+          for old in ['id="serviceCopy"','id="serviceCopyErrors"','id="serviceDownload"']:
+             assert old not in ui,old
+          for token in ['x-cielo-signature','CIELO95_CLOUD_CA','mbedtls_md_hmac','xTaskCreate','last_success_uptime_ms']:
+             assert token.lower() in sync.lower(),token
+          for token in ['DEVICE_SECRET','GITHUB_TOKEN','x-cielo-signature','constant','not_authorized']:
+             if token=='constant':continue
+             assert token in worker,token
+          assert 'setInsecure' not in sync
+          assert 'Authorization: Bearer' not in report
+          certs=re.findall(r'-----BEGIN CERTIFICATE-----.*?-----END CERTIFICATE-----',ca,re.S)
+          assert len(certs)==1
+          with tempfile.NamedTemporaryFile(mode='w',suffix='.pem') as tf:
+             tf.write(certs[0]);tf.flush()
+             cp=subprocess.run(['openssl','x509','-in',tf.name,'-noout','-subject','-checkend','86400'],capture_output=True,text=True)
+             assert cp.returncode==0,cp.stderr
+             assert 'GTS Root R1' in cp.stdout
+          Path('/tmp/cielo95.js').write_text(ui.split('<script>')[-1].split('</script>')[0])
+          subprocess.run(['node','--check','/tmp/cielo95.js'],check=True)
+          subprocess.run(['node','--check','cloudflare/cielo-diagnostico-worker.mjs'],check=True)
+          assert '9.5.2' in ui and '9.5.2' in main
+          # Regresión 9.4.4/9.5.1: cloudDisplay mientras cloudBusyUi=true
+          # deshabilitaba «Actualizar» aunque el manifiesto fuera válido.
+          check=ui.split('async function cloudCheckUi(){',1)[1].split('async function cloudInstallUi(){',1)[0]
+          assert 'if(result)cloudDisplay(result);' in check
+          assert check.index('cloudBusyUi=false;')<check.index('cloudDisplay(result);')
+          assert "cloudBusyUi=true;" in check
+          assert "'/api/updates/check'" in check
+
+
+          # UX: un informe y ningún selector de presets obsoletos
+          for old in ['id="pez94On"','id="pez94Off"','id="laboratorio94"','id="manualTests"','id="chi931On"']:
+             assert old not in ui,old
+          assert 'My Chihiros · AUTO' in ui and 'Probar control CIELO' in ui
+          assert 'const PEZ=[[870,210,0,145,0]' in ui
+          assert 'cielo95MigrateIntensePreset' in main
+          assert 'c95IntenseReady' in main and 'c95PreviousCurve' in main
+          assert 'board_build.partitions = default_8MB.csv' in Path('platformio_v952.ini').read_text()
+          print("Interfaz, traza, certificado TLS, contrato de informe y relay válidos")
+          PY
+      - name: Probar firma HMAC y almacenamiento privado del relay
+        run: node cloudflare/test-relay.mjs
+      - name: Compilar firmware C124 OTA
+        run: |
+          pio run -c platformio_v952.ini
+          cp .pio/build/cielo_v952/firmware.bin IWAGUMI_CIELO_V952_SOLO_APLICACION.bin
+      - name: Validar tamaño e integridad
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          from hashlib import sha256
+          p=Path('IWAGUMI_CIELO_V952_SOLO_APLICACION.bin')
+          b=p.read_bytes()
+          assert 500000<len(b)<3300000,len(b)
+          assert b[0]==0xe9,b[0]
+          print('BIN app-only:',p.name,'bytes:',len(b),'SHA256:',sha256(b).hexdigest())
+          PY
+      - name: Preparar contenido binario verificado para publicar vía GitHub privado
+        # Solo datos del firmware ya destinado a distribución pública.
+        # No expone el código fuente, secretos, ni información de NVS.
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          from base64 import b64encode
+          from hashlib import sha256
+          data=Path('IWAGUMI_CIELO_V952_SOLO_APLICACION.bin').read_bytes()
+          encoded=b64encode(data).decode()
+          print('CIELO_BIN_HASH:'+sha256(data).hexdigest())
+          print('CIELO_BIN_SIZE:'+str(len(data)))
+          print('CIELO_BIN_B64_LENGTH:'+str(len(encoded)))
+          for i in range(0,len(encoded),4096):
+             print('CIELO_B64:'+str(i//4096)+':'+encoded[i:i+4096])
+          PY
+      - name: Guardar archivo OTA solo aplicación
+        uses: actions/upload-artifact@v4
+        with:
+          name: IWAGUMI_CIELO_V952_SOLO_APLICACION
+          path: IWAGUMI_CIELO_V952_SOLO_APLICACION.bin
+          retention-days: 21
