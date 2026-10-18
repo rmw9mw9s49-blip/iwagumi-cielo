@@ -877,7 +877,9 @@ void chLiveDisable(){
  web.send(200,"text/plain; charset=utf-8","Parada solicitada: recuperar AUTO por BLE.");
 }
 void chihirosTick(uint32_t now){
- if(chPhase==CH_IDLE && chRestorePending)chPhase=CH_RESTORE;
+// Durante pruebas activas la bandera chAutoRestore marca seguridad tras reboot,
+ // NO autoriza enviar AUTO entre cada lote BLE.
+ if(chPhase==CH_IDLE && chRestorePending && !chLiveEnabled)chPhase=CH_RESTORE;
  if(chPhase==CH_IDLE && chLiveEnabled){chLiveTick(now);return;}
  if(chPhase==CH_IDLE)return;
  // Restaurar AUTO incluso si ATOM reinicia y aun no tiene hora valida.
