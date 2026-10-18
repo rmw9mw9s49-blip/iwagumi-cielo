@@ -174,7 +174,7 @@ jobs:
 
           assert 'AP_PASS="AcuarioRGB26!"' in code
           assert 'CH_LIVE_TRIAL_MS=90000UL' in code
-          assert 'if(millis()-chLiveStarted>=CH_LIVE_TRIAL_MS)' in code
+          assert 'if(millis()-chLiveStarted>=trialLimit)' in code
           for x in ('void chLiveEnable(){','void chLiveDisable(){','void chLiveTick(uint32_t now){','/api/chihiros/live','/api/chihiros/live/stop','chLiveEnabled=false','chLiveSecondsLeft'):
             assert x in code,x
           assert 'web.on("/diag-wifi"' in code
