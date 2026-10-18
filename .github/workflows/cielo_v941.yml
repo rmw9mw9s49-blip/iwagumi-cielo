@@ -1,0 +1,165 @@
+name: IWAGUMI CIELO 9.4.1 - Curvas minimalistas y diagnostico wifi
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "firmware_v941/**"
+      - "chihiros_experimental/chihiros_protocol.h"
+      - "src/ui_v941.h"
+      - "src/service_v941.h"
+      - "src/ui_v9_icon.h"
+      - "src/schedule_v941.h"
+      - "platformio_v941.ini"
+      - ".github/workflows/cielo_v941.yml"
+
+jobs:
+  construir:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 35
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Instalar PlatformIO y esptool
+        run: python -m pip install "platformio==6.1.18" "esptool==4.8.1"
+      - name: Comprobar la web Studio 9
+        run: |
+          python - <<'PY'
+          import re
+          from pathlib import Path
+          h=Path('src/ui_v941.h').read_text()
+          main=Path('firmware_v941/main.cpp').read_text()
+          assert h.startswith('#pragma once')
+          html=h[h.index('<!DOCTYPE html>'):h.index(')IWAGUMI_UI')]
+          for marker in ['id="viewLight"','id="viewCurves"','id="statusText"','id="chiPct"','id="pezPct"','id="saveCurve"','id="editCurve"','id="manualTests"','id="scrub"','id="chart"','id="modal"']:
+              assert marker in html,marker
+          for route in ['/api/status','/api/manual','/api/chihiros/manual','/api/chihiros/stop','/api/clock','/api/wifi','/api/wifi/forget','/api/chihiros/curve','/api/chihiros/curve/reset','/api/save','/api/reset']:
+              assert route in html and route in main,route
+          assert 'ui_v941.h' in main
+          assert 'id="wifiHome"' in html
+          assert 'function wifiSetup()' in html
+          for k in ['function pointEditor(','function applyPoint(','function saveProgram(','function importProgram(','function manualChooser(','function restoreProgram(','function exportProgram(']:assert k in html,k
+          assert 'Escenas</h2>' not in html
+          assert 'La luz.' not in html
+          assert 'data-scene="dawn"' not in html
+          home=html.split('<main id="viewLight"')[1].split('<main id="viewCurves"')[0]
+          assert 'data-lamp=' not in home
+          assert 'id="manualTests"' in html and 'id="importFile"' in html
+          assert 'iwagumi-cielo.local' in html
+          js=re.search(r'<script>([\s\S]*?)</script>',html)
+          assert js
+          Path('/tmp/cielo9.js').write_text(js.group(1))
+          Path('IWAGUMI_CIELO_V941_DEMO.html').write_text(html)
+          print('Studio 9 HTML:',len(html),'bytes, API compatible')
+          PY
+          node --check /tmp/cielo9.js
+          node - <<'JS'
+          const fs=require('fs'),vm=require('vm');
+          let code=fs.readFileSync('/tmp/cielo9.js','utf8');
+          const context={console,window:{addEventListener(){}}};
+          vm.createContext(context);
+          vm.runInContext(code+`
+            if(CHI.length!==17)throw Error("Chihiros debe preservar 17 puntos");
+            if(PEZ.length<20)throw Error("Faltan puntos Pez Verde");
+            if(vAt(CHI,880)[0]!==4)throw Error("Curva Chihiros no coincide");
+            if(vAt(CHI,60).some(v=>v!==0))throw Error("Noche Chihiros sin apagar");
+            if(vAt(PEZ,60).some(v=>v!==0))throw Error("Noche Pez Verde sin apagar");
+          `,context);
+          console.log('Las dos curvas son independientes y validas.');
+          JS
+      - name: Comprobar curva 28 puntos
+        run: |
+          g++ -std=c++11 -Isrc test/test_schedule.cpp -o /tmp/test_curve
+          /tmp/test_curve
+      - name: Compilar firmware completo
+        run: python -m platformio run -c platformio_v941.ini -e cielo_v941
+      - name: Guardar firmware solo aplicacion (conserva NVS)
+        run: |
+          cp .pio/build/cielo_v941/firmware.bin IWAGUMI_CIELO_V941_SOLO_APLICACION.bin
+          test -s IWAGUMI_CIELO_V941_SOLO_APLICACION.bin
+      - name: Crear imagen DIO80 con bootloader correcto
+        shell: bash
+        run: |
+          set -euo pipefail
+          B=".pio/build/cielo_v941"
+          BOOTAPP="$HOME/.platformio/packages/framework-arduinoespressif32/tools/partitions/boot_app0.bin"
+          python -m esptool --chip esp32s3 merge_bin \
+            --flash_mode dio --flash_freq 80m --flash_size 8MB \
+            -o IWAGUMI_CIELO_V941_WIFI_SEGURO_DIO80.bin \
+            0x0 "$B/bootloader.bin" \
+            0x8000 "$B/partitions.bin" \
+            0xe000 "$BOOTAPP" \
+            0x10000 "$B/firmware.bin"
+      - name: Validar firmware 9.4.1 y seguridad
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          fw=Path('firmware_v941/main.cpp').read_text()
+          ui=Path('src/ui_v941.h').read_text()
+          service=Path('src/service_v941.h').read_text()
+          curve=Path('src/schedule_v941.h').read_text()
+          img=Path('IWAGUMI_CIELO_V941_WIFI_SEGURO_DIO80.bin').read_bytes()
+          app=Path('IWAGUMI_CIELO_V941_SOLO_APLICACION.bin').read_bytes()
+          assert img[:4] == bytes.fromhex('e9 03 02 3f'),img[:4].hex()
+          assert len(img)>500000 and len(app)>500000
+          for t in ['WiFi.setSleep(true)','WiFi.mode(WIFI_AP_STA)','WiFi.softAP(AP_NAME',
+                    'bool authorized(){return true;}','chRestorePending=preferences.getBool("chAutoRestore",false)',
+                    'if(chPhase==CH_IDLE && chRestorePending && !chLiveEnabled)',
+                    'if(!chConnect() || !chAuto())',
+                    'preferences.putBool("chAutoRestore",true)',
+                    '/api/service/report','/api/service/history','/api/service/status',
+                    '/api/ota/pair','/api/ota/upload','/api/pez/cielo94/apply',
+                    '/api/pez/cielo94/restore','src/service_v941.h',
+                    'srvInit();','srvTick();','src/schedule_v941.h']:
+             assert t in fw,t
+          for t in ['LittleFS.begin(false)','CIELO94_BUTTON=41','otaPairWindowUntil',
+                    'otaOnAP()','otaHasKey()','otaCanStart()',
+                    'Update.begin(UPDATE_SIZE_UNKNOWN,U_FLASH)','Update.end(true)',
+                    'srvWriteLine(','srvTick(){','SRV_MAX_FILE=180000',
+                    'srvReport(','srvReportRoute(){','srvDownloadRoute(){']:
+             assert t in service,t
+          for t in ['WiFi.setSleep(false)','web.authenticate(','web.requestAuthentication(']:
+             assert t not in fw,t
+          for t in ['id="otaInstall"','id="otaSecret"','id="otaPair"',
+                    'id="stormTestSound"','async function stormTestSoundUi()',
+                    '/api/service/report','/api/ota/upload','id="pez94On"']:
+             assert t in ui,t
+          for t in ['{875,210,0,145,2}','{895,255,12,120,13}','{1325,255,85,0,50}',
+                    '{1375,255,72,36,5}','{1380,130,156,187,1}']:
+             assert t in curve,t
+          assert service.count('LittleFS.begin(true)')==1
+          assert 'preferences.putBool("srvFsFormatDone",true)' in service
+          assert 'otaPairWindowUntil=0' in service
+          assert "await stormAudioContext.resume()" in ui
+          # 9.4.1 OTA: la implementación de seguridad, PIN y escritura permanece idéntica a 9.4.
+          old_service=Path('src/service_v94.h').read_text()
+          normalize=lambda x:x.replace("Firmware 9.4.1","Firmware 9.4.0").replace('9.4.1 - SERVICIO TECNICO','9.4 - SERVICIO TECNICO').replace(r'\\"version\\":\\"9.4.1\\"',r'\\"version\\":\\"9.4.0\\"')
+          assert normalize(service)==old_service,'Seguridad o lógica OTA modificada: revisar cambios'
+          assert service.count('otaPairWindowUntil')>=4
+          assert 'id="viewCurves"' in ui and 'id="viewService"' in ui
+          assert ui.index('id="laboratorio94"') > ui.index('id="viewService"')
+          curves=ui.split('<main id="viewCurves"')[1].split('<main id="viewService"')[0]
+          for t in ['id="chart"','id="saveCurve"','id="loadProfile"','id="chNightOn"','id="pez94On"']:
+             assert t in curves,t
+          for t in ['id="chiExtraTests"','id="stormPanel"','id="pez93Panel"','id="chi931On"','id="manualTests"']:
+             assert t not in curves,'Se esperaba en Servicio: '+t
+             assert t in ui,t
+          assert 'Version 9.4.1' in ui or 'Versión instalada: consultando' in ui
+          assert 'id="otaInstalledVersion"' in ui
+          assert 'id="otaPair"' in ui and 'id="otaInstall"' in ui
+          assert 'cielo_v941' in Path('platformio_v941.ini').read_text()
+
+          print('IWAGUMI CIELO 9.4.1: flash DIO80, diagnosticos LittleFS, OTA fisica y color Impacto validados.')
+          PY
+      - name: Guardar archivo para instalacion
+        uses: actions/upload-artifact@v4
+        with:
+          name: IWAGUMI_CIELO_V941_WIFI_SEGURO_DIO80
+          path: |
+            IWAGUMI_CIELO_V941_WIFI_SEGURO_DIO80.bin
+            IWAGUMI_CIELO_V941_SOLO_APLICACION.bin
+            IWAGUMI_CIELO_V941_DEMO.html
+          retention-days: 15
