@@ -99,6 +99,7 @@ jobs:
           img=Path("IWAGUMI_CIELO_V93_WIFI_SEGURO_DIO80.bin").read_bytes()
           assert img[:4]==bytes.fromhex("e9 03 02 3f"),img[:4].hex()
           code=Path("firmware_v93/main.cpp").read_text()
+          html=Path("src/ui_v93.h").read_text()
           for x in ("WIFI_CONNECT_TIMEOUT_MS=12000","void forgetWifi()","void switchToLocalOnly()","void beginHomeWifi()","FULL_DEMO_MS=120000UL","void startFullDemo()","void stopFullDemo()","void tickFullDemo(uint32_t now)","if(!clockValid()){delay(10);return;}","writeFrame(POWER_ON)","void reapplyCurrent()","txFrames++","BLEAdvertisedDevice *cachedDevice","void chihirosTick(uint32_t now)","void chihirosStart()","void chihirosStop()","void chihirosManualPreview()","CH_PREVIEW_MS=8000UL","chRestorePending=preferences.getBool"):
             assert x in code,x
           assert 'preferences.putString("homePass",wifiPass);' in code
