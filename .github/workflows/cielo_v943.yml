@@ -108,7 +108,7 @@ jobs:
           for t in ['WiFi.setSleep(true)','WiFi.mode(WIFI_AP_STA)','WiFi.softAP(AP_NAME',
                     'bool authorized(){return true;}','chRestorePending=preferences.getBool("chAutoRestore",false)',
                     'if(chPhase==CH_IDLE && chRestorePending && !chLiveEnabled)',
-                    'if(!chConnect() || !chAuto())',
+                    'bool chAutoReady=chConnect() && chAuto()',
                     'preferences.putBool("chAutoRestore",true)',
                     '/api/service/report','/api/service/history','/api/service/status',
                     '/api/ota/pair','/api/ota/upload','/api/pez/cielo94/apply',
@@ -158,6 +158,16 @@ jobs:
           assert 'setCACert(CIELO_GITHUB_ROOT_CA)' in cloud
           assert 'mbedtls_sha256_finish_ret' in cloud
           assert roots.count('BEGIN CERTIFICATE')==2
+          import re, subprocess, tempfile
+          certs=re.findall(r'-----BEGIN CERTIFICATE-----[\\s\\S]*?-----END CERTIFICATE-----',roots)
+          assert len(certs)==2,len(certs)
+          for cert in certs:
+             with tempfile.NamedTemporaryFile(mode='w',suffix='.pem') as tf:
+                tf.write(cert);tf.flush()
+                result=subprocess.run(['openssl','x509','-in',tf.name,'-noout','-subject','-checkend','86400'],capture_output=True,text=True)
+                assert result.returncode==0,result.stderr
+          assert any('DigiCert' in c or 'MIIDjjCC' in c for c in certs)
+          assert 'MIIFazCCA1OgAwIBAgIR' in certs[1]
           assert 'RTC_NOINIT_ATTR' in stability and 'esp_task_wdt_init(40,true)' in stability
           assert 'cieloEnter(10)' in fw and 'cieloEnter(20)' in fw and 'cieloEnter(22)' in fw
           assert 'cieloPulse();' in fw and 'cieloStabilityBoot()' in fw
