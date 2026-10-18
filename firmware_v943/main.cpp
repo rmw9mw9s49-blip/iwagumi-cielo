@@ -798,13 +798,17 @@ void applyState(const LightState &desired){
   bool colorChanged=desired.on && (starting || heartbeat || desired.r!=lastState.r || desired.g!=lastState.g || desired.b!=lastState.b);
   bool brightChanged=desired.on && (starting || heartbeat || desired.brightness!=lastState.brightness);
   if(!needsOff && !starting && !colorChanged && !brightChanged)return;
-  if(!connectBackground()){
+  cieloEnter(10);
+  bool pvConnected=connectBackground();
+  cieloLeave();
+  if(!pvConnected){
     bleFailures++;
     srvEvent("ERROR_BLE_PEZ",bleError);
     txStatus="FALLO: "+bleError;
     led(18,7,0);
     return;
   }
+  cieloEnter(11);
   bool sent=true;
   if(!desired.on){
     sent=writeFrame(POWER_OFF);
@@ -820,6 +824,7 @@ void applyState(const LightState &desired){
   delay(150);
   if(client && client->isConnected())client->disconnect();
   tx=nullptr;
+  cieloLeave();
   if(!sent){
     bleFailures++;bleLastOK=false;
     srvEvent("ERROR_BLE_PEZ","Escritura BLE fallida");
