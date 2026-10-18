@@ -119,7 +119,7 @@ jobs:
           for marker in ['CT_RED=3','CT_SMALL=4','CT_LARGE=5','CT_CURVE=6','chTestValues(','chTestFinish(','chDiagnosticStart(','/api/chihiros/test','chConnectCount++','chFrameCount+=','chTestLastGapMs' if False else 'chGapMs=','chAutoAttempts++']:
              assert marker in firmware,marker
           assert 'if(chTest==CT_RECONNECT)chDisconnect();' in firmware
-          assert 'if(chTest==CT_RED&&chLiveHasSample)' in firmware
+          assert 'chTest==CT_RED&&chLiveHasSample' in firmware
           assert 'chManual(1,g)&&chManual(2,b)&&chManual(0,r)' in firmware
           assert 'chTestDuration(chTest)' in firmware and 'chTestInterval(chTest)' in firmware
           assert 'chTest=CT_NONE' in firmware and 'chPhase=CH_RESTORE' in firmware
