@@ -51,3 +51,7 @@ Hay otros eventos de reinicio a 21:09 y 21:13 relacionados temporalmente con aju
 ## Confirmación visual adicional del usuario
 
 El usuario confirmó que durante los dos episodios **las DOS luminarias quedaron fijas en su último color, al mismo tiempo que Safari dejó de responder**. Tras desconectar y volver a conectar el ATOM, ambas recuperaron el funcionamiento. Esto refuerza la hipótesis de que el control común dejó de ejecutar o emitir actualizaciones. No identifica aún la operación bloqueante ni distingue de forma concluyente entre un deadlock BLE, otro bloqueo síncrono, problemas de scheduler o un fallo más general. La solución debe permitir diagnosticar la última etapa completada y minimizar la dependencia del servidor HTTP respecto al ciclo BLE.
+
+## Acceso por AP Iwagumi-RGB durante el congelamiento
+
+El usuario intentó acceder también por la red Wi-Fi propia **Iwagumi-RGB** al panel HTML interno, sin éxito mientras ambas luces y la interfaz de la red doméstica estaban congeladas. Esto refuerza un problema del dispositivo/servidor común y reduce la probabilidad de que fuera un fallo exclusivo del router doméstico. **Pendiente de aclarar:** si el teléfono consiguió asociarse a la SSID Iwagumi-RGB y solo falló la carga en `http://192.168.4.1`, o si ni siquiera pudo conectarse a la SSID. La distinción cambia el diagnóstico (bucle HTTP bloqueado frente a subsistema Wi-Fi no operativo). 
