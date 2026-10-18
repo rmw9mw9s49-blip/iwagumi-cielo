@@ -1715,7 +1715,10 @@ void loop(){
   // No mantener un enlace BLE abierto y ocioso; conectar justo antes de enviar.
   if(fullDemoRunning){tickFullDemo(now);delay(7);return;}
   if(manualMode && (int32_t)(millis()-manualUntil)>=0){manualMode=false;lastTick=0;}
-  if(now-lastTick>=SEND_INTERVAL_MS || lastTick==0){
+  // Evitar tormentas de reconexiones BLE de Pez Verde cuando CIELO controla Chihiros.
+  // Durante los dos bloqueos 9.4 hubo hasta 12 conexiones PV/min; limitar a <=5/min.
+  const uint32_t pvCadence=chEveningEnabled?12000UL:SEND_INTERVAL_MS;
+  if(now-lastTick>=pvCadence || lastTick==0){
     lastTick=now;
     if(manualMode)applyState(manualState);
     else {
