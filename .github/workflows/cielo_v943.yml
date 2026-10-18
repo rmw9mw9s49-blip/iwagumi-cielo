@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
   push:
     paths:
-      - "firmware_v943/**"
+      - "firmware_v943_build/**"
       - "chihiros_experimental/chihiros_protocol.h"
       - "src/ui_v943.h"
       - "src/service_v943.h"
@@ -170,6 +170,7 @@ jobs:
           assert 'MIIFazCCA1OgAwIBAgIR' in certs[1]
           assert 'RTC_NOINIT_ATTR' in stability and 'esp_task_wdt_init(40,true)' in stability
           assert 'cieloEnter(10)' in fw and 'cieloEnter(20)' in fw and 'cieloEnter(22)' in fw
+          assert 'pvCadence=chEveningEnabled?12000UL:SEND_INTERVAL_MS' in fw
           assert 'cieloPulse();' in fw and 'cieloStabilityBoot()' in fw
           assert 'id="healthDiagnostics"' in ui and '/api/health' in ui
           assert 'firmware_v943_build' in Path('platformio_v943.ini').read_text()
