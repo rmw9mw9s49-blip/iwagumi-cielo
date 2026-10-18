@@ -109,7 +109,7 @@ jobs:
                     'CH_EVENING_PERIOD_MS=2000UL','CH_EVENING_STOP_SEC=23UL*3600UL+5UL*60UL',
                     'void chEveningEnable(){','void chEveningDisable(){','void chEveningTick(uint32_t now){',
                     'chFramePauseMs=35','if(chLiveHasSample && r<=chLiveR)',
-                    'if(chEveningEnabled){chEveningTick(now);return;}',
+                    'if(chPhase==CH_IDLE && chEveningEnabled){chEveningTick(now);return;}',
                     'chEndEvening("23:05 alcanzadas")',
                     'preferences.putBool("chAutoRestore",true)','chLiveTarget(sec,r,g,b)',
                     '/api/chihiros/evening/on','/api/chihiros/evening/off',
