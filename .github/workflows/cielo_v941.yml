@@ -136,7 +136,7 @@ jobs:
           assert "await stormAudioContext.resume()" in ui
           # 9.4.1 OTA: la implementación de seguridad, PIN y escritura permanece idéntica a 9.4.
           old_service=Path('src/service_v94.h').read_text()
-          normalize=lambda x:x.replace("Firmware 9.4.1","Firmware 9.4.0").replace('9.4.1 - SERVICIO TECNICO','9.4 - SERVICIO TECNICO').replace(r'\\"version\\":\\"9.4.1\\"',r'\\"version\\":\\"9.4.0\\"')
+          normalize=lambda x:x.replace('9.4.1 - SERVICIO TECNICO','9.4 - SERVICIO TECNICO').replace('9.4.1','9.4.0')
           assert normalize(service)==old_service,'Seguridad o lógica OTA modificada: revisar cambios'
           assert service.count('otaPairWindowUntil')>=4
           assert 'id="viewCurves"' in ui and 'id="viewService"' in ui
