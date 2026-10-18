@@ -55,6 +55,7 @@ uint32_t chTestStarted=0,chLastCheck=0,chLastStart=0;
 uint32_t chTxCount=0,chConnectCount=0,chFrameCount=0,chTestErrorCount=0;
 uint32_t chGapMs=0,chGapMaxMs=0,chTxMs=0,chTxMaxMs=0,chAutoAttempts=0;
 String chLastSummary="Sin ensayos";
+String chTestReports[7]; // Historial de seis pruebas en RAM; nunca modifica curvas NVS.
 
 static const uint32_t SEND_INTERVAL_MS=4000;
 static const uint32_t HEARTBEAT_MS=240000;
@@ -270,6 +271,9 @@ void status(){
   s+=",\"chTxMs\":"+String(chTxMs)+",\"chTxMaxMs\":"+String(chTxMaxMs);
   s+=",\"chAutoAttempts\":"+String(chAutoAttempts);
   s+=",\"chLastSummary\":\""+chLastSummary+"\"";
+  s+=",\"chReports\":[";
+  for(int i=1;i<=6;i++){if(i>1)s+=",";s+="\""+chTestReports[i]+"\"";}
+  s+="]";
   s+=",\"chLiveWrites\":"+String(chLiveWrites)+",\"chLiveFailures\":"+String(chLiveFailures);
   s+=",\"chLiveRgb\":["+String(chLiveR)+","+String(chLiveG)+","+String(chLiveB)+"]";
   s+=",\"chLiveAge\":"+String(chLiveLastSent?(millis()-chLiveLastSent)/1000:0);
@@ -793,6 +797,12 @@ void chTestFinish(bool ok,const char* why){
  chLiveEnabled=false;chLiveHasSample=false;chRampTest=false;
  chLastTest=chTest;chTest=CT_NONE;
  chLastSummary=String(ok?"Fin":"Error")+": "+why;
+ if(chLastTest!=CT_NONE){
+   chTestReports[int(chLastTest)]=String(chTestLabel(chLastTest))+" | "+(ok?"FIN":"INTERRUMPIDA")
+     +" | envios "+String(chTxCount)+" | conexiones "+String(chConnectCount)
+     +" | frames "+String(chFrameCount)+" | fallos "+String(chTestErrorCount)
+     +" | intervalo max "+String(chGapMaxMs)+" ms | envio max "+String(chTxMaxMs)+" ms";
+ }
  if(!chRestorePending){preferences.putBool("chAutoRestore",true);chRestorePending=true;}
  chPhase=CH_RESTORE;chRetryAfter=0;
  chStatus="Retorno AUTO pendiente";
@@ -884,6 +894,10 @@ void chihirosTick(uint32_t now){
   preferences.remove("chAutoRestore");
   chPhase=CH_IDLE;chStep=0;
   chStatus="AUTO enviado por BLE; comprobar fisicamente My Chihiros";
+  if(chLastTest!=CT_NONE && chTestReports[int(chLastTest)].length()>0
+     && chTestReports[int(chLastTest)].indexOf("AUTO enviado")<0){
+    chTestReports[int(chLastTest)] += " | AUTO enviado BLE";
+  }
   Serial.println("[CHIHIROS] AUTO enviado por BLE");
   return;
  }
