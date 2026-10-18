@@ -5,7 +5,7 @@ static const char UI_HTML[] PROGMEM = R"IWAGUMI_UI(<!DOCTYPE html>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
 <meta name="theme-color" content="#101213"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="apple-mobile-web-app-title" content="Cielo"><meta name="description" content="IWAGUMI CIELO · Iluminación del acuario">
 <link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icon-180.png">
-<title>Cielo — Estudio 9.5.0</title>
+<title>Cielo — Estudio 9.5.1</title>
 <style>
 :root{color-scheme:dark;--bg:#0c0d0e;--panel:#191b1e;--panel2:#222529;--line:#ffffff16;--text:#f4f2ee;--soft:#a8a9a7;--dim:#777a7d;--warm:#e7c4a7;--mint:#c7d6d0;font-family:-apple-system,BlinkMacSystemFont,'SF Pro Display',system-ui,Arial,sans-serif;font-synthesis:none}
 *{box-sizing:border-box}html{height:100%;-webkit-tap-highlight-color:transparent}body{background:#050607;color:var(--text);margin:0;min-height:100%;-webkit-font-smoothing:antialiased}button,input{font:inherit}button{cursor:pointer;touch-action:manipulation}button:disabled{opacity:.36;cursor:default}button:focus-visible,input:focus-visible{outline:2px solid var(--warm);outline-offset:3px}.shell{position:relative;overflow:hidden;max-width:480px;margin:auto;background:var(--bg);min-height:100dvh;box-shadow:0 0 80px #0008;padding:calc(env(safe-area-inset-top) + 19px) 23px calc(112px + env(safe-area-inset-bottom))}
@@ -89,7 +89,7 @@ static const char UI_HTML[] PROGMEM = R"IWAGUMI_UI(<!DOCTYPE html>
 <section class="livePanel" id="cloudUpdates942">
 <strong>Actualizar CIELO · desde GitHub</strong>
 <p>CIELO busca el firmware oficial, verifica HTTPS y SHA-256 y lo instala cuando tú confirmes. Sin descargar BIN ni escribir contraseñas.</p>
-<p><strong id="cloudInstalled">Versión instalada: 9.5.0</strong></p>
+<p><strong id="cloudInstalled">Versión instalada: 9.5.1</strong></p>
 <p id="cloudVersionStatus">Comprobando versiones...</p>
 <p id="cloudReleaseNotes" style="font-size:12px;color:#b9bbc2"></p>
 <div class="liveButtons">
@@ -340,7 +340,7 @@ async function restoreProgram(){
  }catch(e){toast(e.message)}
 }
 function exportProgram(){
- const obj={name:'IWAGUMI CIELO',version:'9.5.0',exported:new Date().toISOString(),lights:{
+ const obj={name:'IWAGUMI CIELO',version:'9.5.1',exported:new Date().toISOString(),lights:{
   pezverde:{points:state.pez,unit:'rgb255-plus-brightness',source:'ATOM'},
   chihiros:{points:state.chi,unit:'percent',source:'ATOM-draft-or-continuous-if-enabled'}}};
  const url=URL.createObjectURL(new Blob([JSON.stringify(obj,null,2)],{type:'application/json'}));
@@ -365,7 +365,7 @@ function manualChooser(){
  $('testChi').onclick=()=>lampSheet('chi');$('testPez').onclick=()=>lampSheet('pez');
 }
 
-function settings(){let d=state.status;sheet(`<h2 class="sheet-title">Ajustes</h2><p class="sheet-sub">IWAGUMI CIELO · Estudio 9.5.0</p><div class="settings-row"><span>ATOM</span><small>${state.connected?'Conectado · '+(d?.ip||'192.168.4.1'):'Sin conexión'}</small></div><div class="settings-row"><span>Bluetooth Pez Verde</span><small>${d?.ble?'Conectado':state.connected?'Sin enlace':'—'}</small></div><div class="settings-row"><span>Chihiros</span><small>${d?.chEvening?'CIELO · atardecer continuo':d?.chContinuous?'CIELO · diagnóstico':d?.chActive?'Restaurando AUTO':'My Chihiros · Auto'}</small></div><div class="settings-row"><span>Wi-Fi de casa</span><button id="wifiHome">Ver estado ↗</button></div><div class="settings-row"><span>Hora</span><small>${d?.clockValid?d?.clock:'No sincronizada'}</small></div><div class="settings-row"><span>Reloj del ATOM</span><button id="syncClock">Sincronizar ↗</button></div><div class="settings-row"><span>Diagnóstico</span><button id="refresh">Actualizar ↗</button></div><div style="margin-top:20px" class="helpchip">La curva Pez Verde se ejecuta en ATOM. Chihiros puede quedar bajo control CIELO hasta las 23:05 al activar la sesión nocturna; en otro caso sigue My Chihiros.</div>`);$('wifiHome').onclick=wifiSetup;let wi=$('wifiHome');if(d?.wifi)wi.textContent='Conectada · '+(d.homeIp||'IP');else if(d?.wifiConnecting)wi.textContent='Conectando…';else if(d?.wifiLastResult==='Fallida')wi.textContent='Falló · detalle ↗';else if(d?.wifiLastResult==='Desconectada')wi.textContent='Desconectada ↗';else wi.textContent='Sin conectar ↗';$('syncClock').onclick=async()=>{try{await api('/api/clock',{epoch:Math.floor(Date.now()/1000)});toast('Hora sincronizada');close();await sync()}catch(e){toast(e.message)}};$('refresh').onclick=async()=>{close();await sync();toast(state.connected?'Conectado':'Sin conexión')}}
+function settings(){let d=state.status;sheet(`<h2 class="sheet-title">Ajustes</h2><p class="sheet-sub">IWAGUMI CIELO · Estudio 9.5.1</p><div class="settings-row"><span>ATOM</span><small>${state.connected?'Conectado · '+(d?.ip||'192.168.4.1'):'Sin conexión'}</small></div><div class="settings-row"><span>Bluetooth Pez Verde</span><small>${d?.ble?'Conectado':state.connected?'Sin enlace':'—'}</small></div><div class="settings-row"><span>Chihiros</span><small>${d?.chEvening?'CIELO · atardecer continuo':d?.chContinuous?'CIELO · diagnóstico':d?.chActive?'Restaurando AUTO':'My Chihiros · Auto'}</small></div><div class="settings-row"><span>Wi-Fi de casa</span><button id="wifiHome">Ver estado ↗</button></div><div class="settings-row"><span>Hora</span><small>${d?.clockValid?d?.clock:'No sincronizada'}</small></div><div class="settings-row"><span>Reloj del ATOM</span><button id="syncClock">Sincronizar ↗</button></div><div class="settings-row"><span>Diagnóstico</span><button id="refresh">Actualizar ↗</button></div><div style="margin-top:20px" class="helpchip">La curva Pez Verde se ejecuta en ATOM. Chihiros puede quedar bajo control CIELO hasta las 23:05 al activar la sesión nocturna; en otro caso sigue My Chihiros.</div>`);$('wifiHome').onclick=wifiSetup;let wi=$('wifiHome');if(d?.wifi)wi.textContent='Conectada · '+(d.homeIp||'IP');else if(d?.wifiConnecting)wi.textContent='Conectando…';else if(d?.wifiLastResult==='Fallida')wi.textContent='Falló · detalle ↗';else if(d?.wifiLastResult==='Desconectada')wi.textContent='Desconectada ↗';else wi.textContent='Sin conectar ↗';$('syncClock').onclick=async()=>{try{await api('/api/clock',{epoch:Math.floor(Date.now()/1000)});toast('Hora sincronizada');close();await sync()}catch(e){toast(e.message)}};$('refresh').onclick=async()=>{close();await sync();toast(state.connected?'Conectado':'Sin conexión')}}
 function exportCurves(){let d={name:'IWAGUMI CIELO',version:9,exported:new Date().toISOString(),lights:{chihiros:{points:state.chi,unit:'percent',source:'local-MyChihiros-not-synced'},pezverde:{points:state.pez,unit:'rgb255-plus-brightness',source:state.connected?'ATOM':'demo'}}};let b=new Blob([JSON.stringify(d,null,2)],{type:'application/json'}),u=URL.createObjectURL(b),a=document.createElement('a');a.href=u;a.download='Cielo-curvas.json';a.click();setTimeout(()=>URL.revokeObjectURL(u),1000)}
 // Audio opcional: trueno suave sintetizado en el navegador, nunca en el ATOM.
 let stormSoundOn=false,stormAudioContext=null,lastStormAudio=0;
@@ -542,7 +542,7 @@ async function serviceCopy(onlyErrors){
 let cloudCheckedInPage=false,cloudBusyUi=false;
 function cloudDisplay(d){
  if(!d)return;
- if($('cloudInstalled'))$('cloudInstalled').textContent='Versión instalada: '+(d.installed||'9.5.0');
+ if($('cloudInstalled'))$('cloudInstalled').textContent='Versión instalada: '+(d.installed||'9.5.1');
  if($('cloudVersionStatus'))$('cloudVersionStatus').textContent=d.available?'Nueva versión '+d.latest+' disponible':d.message||'CIELO está actualizado';
  if($('cloudReleaseNotes'))$('cloudReleaseNotes').textContent=d.available?(d.note||'Nueva versión verificada'):'';
  if($('cloudInstall'))$('cloudInstall').disabled=!d.available||!d.verified||cloudBusyUi;
