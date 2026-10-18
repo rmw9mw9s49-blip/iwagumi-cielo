@@ -47,3 +47,7 @@ Hay otros eventos de reinicio a 21:09 y 21:13 relacionados temporalmente con aju
 6. Incorporar correcciones antes de avanzar con actualización un-toque HTTPS en producción; conservar un firmware estable de recuperación.
 
 **Nota:** ninguna línea del registro demuestra por sí sola una causa raíz concreta. 
+
+## Confirmación visual adicional del usuario
+
+El usuario confirmó que durante los dos episodios **las DOS luminarias quedaron fijas en su último color, al mismo tiempo que Safari dejó de responder**. Tras desconectar y volver a conectar el ATOM, ambas recuperaron el funcionamiento. Esto refuerza la hipótesis de que el control común dejó de ejecutar o emitir actualizaciones. No identifica aún la operación bloqueante ni distingue de forma concluyente entre un deadlock BLE, otro bloqueo síncrono, problemas de scheduler o un fallo más general. La solución debe permitir diagnosticar la última etapa completada y minimizar la dependencia del servidor HTTP respecto al ciclo BLE.
