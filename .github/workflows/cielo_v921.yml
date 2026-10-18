@@ -5,7 +5,7 @@ on:
     paths:
       - "firmware_v921/**"
       - "chihiros_experimental/chihiros_protocol.h"
-      - "src/ui_v921.h"
+      - "src/ui_v92.h"
       - "src/ui_v9_icon.h"
       - "src/schedule_core.h"
       - "platformio_v921.ini"
@@ -29,7 +29,7 @@ jobs:
           python - <<'PY'
           import re
           from pathlib import Path
-          h=Path('src/ui_v921.h').read_text()
+          h=Path('src/ui_v92.h').read_text()
           main=Path('firmware_v921/main.cpp').read_text()
           assert h.startswith('#pragma once')
           html=h[h.index('<!DOCTYPE html>'):h.index(')IWAGUMI_UI')]
@@ -37,7 +37,7 @@ jobs:
               assert marker in html,marker
           for route in ['/api/status','/api/manual','/api/chihiros/manual','/api/chihiros/stop','/api/clock','/api/wifi','/api/wifi/forget','/api/chihiros/curve','/api/chihiros/curve/reset','/api/save','/api/reset']:
               assert route in html and route in main,route
-          assert 'ui_v921.h' in main
+          assert 'ui_v92.h' in main
           assert 'id="wifiHome"' in html
           assert 'function wifiSetup()' in html
           for k in ['function pointEditor(','function applyPoint(','function saveProgram(','function importProgram(','function manualChooser(','function restoreProgram(','function exportProgram(']:assert k in html,k
