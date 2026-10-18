@@ -1,0 +1,46 @@
+name: CIELO 9.5 preparar transporte firmado al repositorio público
+on:
+  push:
+    paths:
+      - '.github/workflows/cielo95_transfer.yml'
+permissions:
+  actions: read
+  contents: write
+jobs:
+  transport:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Recuperar el BIN 9.5 validado por CI
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/cielo950
+          gh run download 39174279235 -n CIELO_950_BIN_INFORME_MAESTRO -D /tmp/cielo950
+          sha256sum /tmp/cielo950/IWAGUMI_CIELO_V950_SOLO_APLICACION.bin
+      - name: Separar temporalmente el BIN en bloques Base64 transferibles por conector
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          import hashlib,base64,json
+          p=Path('/tmp/cielo950/IWAGUMI_CIELO_V950_SOLO_APLICACION.bin')
+          data=p.read_bytes()
+          digest=hashlib.sha256(data).hexdigest()
+          assert len(data)==1761904,(len(data))
+          assert digest=='f996a0b83dc50bce36ab48c9877511b141fc870ec283dccb756ca6d09ecebf39',digest
+          encoded=base64.b64encode(data).decode('ascii')
+          root=Path('transferencia-publica-950');root.mkdir(exist_ok=True)
+          chunks=[encoded[i:i+180000] for i in range(0,len(encoded),180000)]
+          for i,chunk in enumerate(chunks):
+            (root/f'parte_{i:02}.txt').write_text(chunk)
+          (root/'index.json').write_text(json.dumps({'parts':len(chunks),'sha256':digest,'size_bytes':len(data),'name':p.name}))
+          print('Bloques:',len(chunks))
+          PY
+      - name: Guardar temporalmente en rama privada para publicación con GitHub conectado
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add transferencia-publica-950
+          git commit -m "Transferencia controlada BIN v9.5.0 validado con SHA-256" || true
+          git push origin HEAD:cielo-9-5-informe-maestro-github
