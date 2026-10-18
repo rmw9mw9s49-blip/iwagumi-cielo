@@ -1,0 +1,163 @@
+name: IWAGUMI CIELO 9.3.3 - Curvas minimalistas y diagnostico wifi
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "firmware_v933/**"
+      - "chihiros_experimental/chihiros_protocol.h"
+      - "src/ui_v933.h"
+      - "src/ui_v9_icon.h"
+      - "src/schedule_v931.h"
+      - "platformio_v933.ini"
+      - ".github/workflows/cielo_v933.yml"
+
+jobs:
+  construir:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 35
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Instalar PlatformIO y esptool
+        run: python -m pip install "platformio==6.1.18" "esptool==4.8.1"
+      - name: Comprobar la web Studio 9
+        run: |
+          python - <<'PY'
+          import re
+          from pathlib import Path
+          h=Path('src/ui_v933.h').read_text()
+          main=Path('firmware_v933/main.cpp').read_text()
+          assert h.startswith('#pragma once')
+          html=h[h.index('<!DOCTYPE html>'):h.index(')IWAGUMI_UI')]
+          for marker in ['id="viewLight"','id="viewCurves"','id="statusText"','id="chiPct"','id="pezPct"','id="saveCurve"','id="editCurve"','id="manualTests"','id="scrub"','id="chart"','id="modal"']:
+              assert marker in html,marker
+          for route in ['/api/status','/api/manual','/api/chihiros/manual','/api/chihiros/stop','/api/clock','/api/wifi','/api/wifi/forget','/api/chihiros/curve','/api/chihiros/curve/reset','/api/save','/api/reset']:
+              assert route in html and route in main,route
+          assert 'ui_v933.h' in main
+          assert 'id="wifiHome"' in html
+          assert 'function wifiSetup()' in html
+          for k in ['function pointEditor(','function applyPoint(','function saveProgram(','function importProgram(','function manualChooser(','function restoreProgram(','function exportProgram(']:assert k in html,k
+          assert 'Escenas</h2>' not in html
+          assert 'La luz.' not in html
+          assert 'data-scene="dawn"' not in html
+          home=html.split('<main id="viewLight"')[1].split('<main id="viewCurves"')[0]
+          assert 'data-lamp=' not in home
+          assert 'id="manualTests"' in html and 'id="importFile"' in html
+          assert 'iwagumi-cielo.local' in html
+          js=re.search(r'<script>([\s\S]*?)</script>',html)
+          assert js
+          Path('/tmp/cielo9.js').write_text(js.group(1))
+          Path('IWAGUMI_CIELO_V933_DEMO.html').write_text(html)
+          print('Studio 9 HTML:',len(html),'bytes, API compatible')
+          PY
+          node --check /tmp/cielo9.js
+          node - <<'JS'
+          const fs=require('fs'),vm=require('vm');
+          let code=fs.readFileSync('/tmp/cielo9.js','utf8');
+          const context={console,window:{addEventListener(){}}};
+          vm.createContext(context);
+          vm.runInContext(code+`
+            if(CHI.length!==17)throw Error("Chihiros debe preservar 17 puntos");
+            if(PEZ.length<20)throw Error("Faltan puntos Pez Verde");
+            if(vAt(CHI,880)[0]!==4)throw Error("Curva Chihiros no coincide");
+            if(vAt(CHI,60).some(v=>v!==0))throw Error("Noche Chihiros sin apagar");
+            if(vAt(PEZ,60).some(v=>v!==0))throw Error("Noche Pez Verde sin apagar");
+          `,context);
+          console.log('Las dos curvas son independientes y validas.');
+          JS
+      - name: Comprobar curva 28 puntos
+        run: |
+          g++ -std=c++11 -Isrc test/test_schedule.cpp -o /tmp/test_curve
+          /tmp/test_curve
+      - name: Compilar firmware completo
+        run: python -m platformio run -c platformio_v933.ini -e cielo_v933
+      - name: Guardar firmware solo aplicacion (conserva NVS)
+        run: |
+          cp .pio/build/cielo_v933/firmware.bin IWAGUMI_CIELO_V933_SOLO_APLICACION.bin
+          test -s IWAGUMI_CIELO_V933_SOLO_APLICACION.bin
+      - name: Crear imagen DIO80 con bootloader correcto
+        shell: bash
+        run: |
+          set -euo pipefail
+          B=".pio/build/cielo_v933"
+          BOOTAPP="$HOME/.platformio/packages/framework-arduinoespressif32/tools/partitions/boot_app0.bin"
+          python -m esptool --chip esp32s3 merge_bin \
+            --flash_mode dio --flash_freq 80m --flash_size 8MB \
+            -o IWAGUMI_CIELO_V933_WIFI_SEGURO_DIO80.bin \
+            0x0 "$B/bootloader.bin" \
+            0x8000 "$B/partitions.bin" \
+            0xe000 "$BOOTAPP" \
+            0x10000 "$B/firmware.bin"
+      - name: Verificar firmware y rutas de recuperacion
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          fw=Path('firmware_v933/main.cpp').read_text()
+          ui=Path('src/ui_v933.h').read_text()
+          curve=Path('src/schedule_v931.h').read_text()
+          img=Path('IWAGUMI_CIELO_V933_WIFI_SEGURO_DIO80.bin').read_bytes()
+          app=Path('IWAGUMI_CIELO_V933_SOLO_APLICACION.bin').read_bytes()
+          assert img[:4]==bytes.fromhex('e9 03 02 3f')
+          assert len(img)>500000 and len(app)>500000
+          for t in ['WiFi.setSleep(true)','WiFi.mode(WIFI_AP_STA)','WiFi.softAP(AP_NAME',
+                    'bool authorized(){return true;}','preferences.getBool("chAutoRestore",false)',
+                    'preferences.putBool("chAutoRestore",true)',
+                    'if(chPhase==CH_IDLE && chRestorePending && !chLiveEnabled)',
+                    'if(!chConnect() || !chAuto())',
+                    'CH_EVENING_PERIOD_MS=2000UL',
+                    'CH_EVENING_STOP_SEC=23UL*3600UL+5UL*60UL',
+                    'if(chPhase==CH_IDLE && chEveningEnabled){chEveningTick(now);return;}',
+                    'if(chLiveHasSample && r<=chLiveR)',
+                    'chFramePauseMs=35','chDisconnect();chLiveHasSample=false;',
+                    'stormTargets(','stormFinish(','stormTick(','stormStart(','stormStop(',
+                    'STORM_DURATION_MS=600000UL','STORM_PEZ_PERIOD_MS=20000UL',
+                    'STORM_CHI_PERIOD_MS=2000UL','/api/storm/start','/api/storm/stop',
+                    'chPhase=CH_RESTORE;chRetryAfter=0',
+                    'if(stormActive){','lastTick=0',
+                    'preferences.putString("chi931Backup",backup)',
+                    'preferences.putString("pez931Backup",backup)',
+                    '/api/chihiros/aurora931/apply','/api/pez/cielo931/apply',
+                    'CH_AURORA_COUNT','CH_AURORA_931']:
+            assert t in fw,t
+          for t in ['WiFi.setSleep(false)','web.authenticate(','web.requestAuthentication(']:
+            assert t not in fw,t
+          for t in ['id="stormOn"','id="stormOff"','id="stormSound"',
+                    'async function stormStartUi()','async function stormStopUi()',
+                    'async function toggleStormSound()',
+                    'id="chi931On"','id="pez93On"']:
+            assert t in ui,t
+          for t in ['{875,255,90,186,2}','{895,255,117,180,7}',
+                    '{1320,255,169,72,24}','{1340,255,128,25,28}',
+                    '{1375,255,72,36,5}','{1380,130,156,187,1}']:
+            assert t in curve,t
+          assert 'void stormReportEndpoint(){' in fw
+          assert '/api/storm/report' in fw
+          assert 'stormMinHeap' in fw
+          assert 'stormChiMaxGapMs' in fw
+          assert 'stormChiFailures++' in fw and 'stormPezFailures++' in fw
+          assert 'stormLastReport=preferences.getString("stormReport","")' in fw
+          assert 'preferences.putBool("stormInProgress",true)' in fw
+          assert 'preferences.putBool("stormInProgress",false)' in fw
+          assert 'stormReportSave();' in fw
+          assert 'stormPendingRestore&&stormChiAutoSent&&stormPezRestored' in fw
+          assert 'stormPezRestored=true;' in fw
+          assert 'stormChiAutoSent=true;' in fw
+          assert 'stormLastReport=""; // Volver a componer el informe' in fw
+          assert 'id="stormReportOpen"' in ui and 'id="stormReportCopy"' in ui
+          assert 'async function stormCopyReport()' in ui
+          assert fw.count('preferences.putBool("chAutoRestore",true)')>=2
+          print('Verificados BIN 9.3.3, AP/BLE, transiciones y recuperación AUTO.')
+          PY
+      - name: Guardar archivo para instalacion
+        uses: actions/upload-artifact@v4
+        with:
+          name: IWAGUMI_CIELO_V933_WIFI_SEGURO_DIO80
+          path: |
+            IWAGUMI_CIELO_V933_WIFI_SEGURO_DIO80.bin
+            IWAGUMI_CIELO_V933_SOLO_APLICACION.bin
+            IWAGUMI_CIELO_V933_DEMO.html
+          retention-days: 15
