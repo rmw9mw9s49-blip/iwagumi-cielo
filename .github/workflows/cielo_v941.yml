@@ -8,7 +8,7 @@ on:
       - "src/ui_v941.h"
       - "src/service_v941.h"
       - "src/ui_v9_icon.h"
-      - "src/schedule_v941.h"
+      - "src/schedule_v94.h"
       - "platformio_v941.ini"
       - ".github/workflows/cielo_v941.yml"
 
@@ -100,7 +100,7 @@ jobs:
           fw=Path('firmware_v941/main.cpp').read_text()
           ui=Path('src/ui_v941.h').read_text()
           service=Path('src/service_v941.h').read_text()
-          curve=Path('src/schedule_v941.h').read_text()
+          curve=Path('src/schedule_v94.h').read_text()
           img=Path('IWAGUMI_CIELO_V941_WIFI_SEGURO_DIO80.bin').read_bytes()
           app=Path('IWAGUMI_CIELO_V941_SOLO_APLICACION.bin').read_bytes()
           assert img[:4] == bytes.fromhex('e9 03 02 3f'),img[:4].hex()
@@ -113,7 +113,7 @@ jobs:
                     '/api/service/report','/api/service/history','/api/service/status',
                     '/api/ota/pair','/api/ota/upload','/api/pez/cielo94/apply',
                     '/api/pez/cielo94/restore','src/service_v941.h',
-                    'srvInit();','srvTick();','src/schedule_v941.h']:
+                    'srvInit();','srvTick();','src/schedule_v94.h']:
              assert t in fw,t
           for t in ['LittleFS.begin(false)','CIELO94_BUTTON=41','otaPairWindowUntil',
                     'otaOnAP()','otaHasKey()','otaCanStart()',
