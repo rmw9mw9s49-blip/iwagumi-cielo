@@ -37,7 +37,7 @@ jobs:
           for route in ['/api/status','/api/manual','/api/chihiros/manual','/api/chihiros/stop','/api/clock']:
               assert route in html and route in main,route
           assert 'ui_v9.h' in main
-          js=re.search(r'<script>([\\s\\S]*?)</script>',html)
+          js=re.search(r'<script>([\s\S]*?)</script>',html)
           assert js
           Path('/tmp/cielo9.js').write_text(js.group(1))
           Path('IWAGUMI_CIELO_9_DEMO.html').write_text(html)
