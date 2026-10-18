@@ -6,6 +6,7 @@
 #include <freertos/FreeRTOS.h>
 #include <freertos/task.h>
 #include <mbedtls/md.h>
+#include <new>
 #include "cielo95_cloud_ca.h"
 
 static volatile bool cielo95CloudRunning=false;
@@ -115,7 +116,10 @@ void cielo95CloudTick(){
    if(cielo95CloudOK)cielo95LastSuccess=millis();
    srvEvent(cielo95CloudOK?"NUBE_OK":"NUBE_ERROR",String(cielo95CloudResult));
  }
- if(preferences.getString("c95url","").isEmpty())return;
+ static uint32_t polledAt=0;
+ if(millis()-polledAt<60000UL)return;
+ polledAt=millis();
+ if(preferences.getString("c95url","").length()==0)return;
  if(!cielo95CloudRunning && millis()-cielo95LastAttempt>3600000UL)
    cielo95CloudStart();
 }
