@@ -159,9 +159,10 @@ jobs:
           assert '/api/chihiros/ramp-test' in code
           assert 'chRampTest=false' in code
           assert 'chLiveTarget(secondOfDay(),chRampBaseR,chRampBaseG,chRampBaseB)' in code
-          assert 'id="chRampOn"' in page
-          assert 'function chRampDemoUi()' in page
-          assert 'My Chihiros' in page
+          ui=Path("src/ui_v926.h").read_text()
+          assert 'id="chRampOn"' in ui
+          assert 'function chRampDemoUi()' in ui
+          assert 'My Chihiros' in ui
 
           assert 'AP_PASS="AcuarioRGB26!"' in code
           assert 'CH_LIVE_TRIAL_MS=90000UL' in code
