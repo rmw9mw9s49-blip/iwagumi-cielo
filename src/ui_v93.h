@@ -171,7 +171,7 @@ function applyPoint(which){
  const arr=state[which],idx=state.editIndex,last=idx===arr.length-1,max=which==='chi'?100:255;
  const minute=last?1440:editorTime();
  const fields=['pointR','pointG','pointB',...(which==='pez'?['pointBright']:[])];
- const a=fields.map(id=>{let v=$(id).value.trim();return /^\\d+$/.test(v)?Number(v):NaN});
+ const a=fields.map(id=>{let v=$(id).value.trim();return /^\d+$/.test(v)?Number(v):NaN});
  if(!Number.isFinite(minute)||minute>1440||(idx>0&&minute<=arr[idx-1][0])||(!last&&minute>=arr[idx+1][0])){
   toast('Hora repetida o fuera de orden. Selecciona una hora entre los puntos vecinos.');return;
  }
