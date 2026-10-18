@@ -1,0 +1,186 @@
+name: IWAGUMI CIELO 9.2.6 - Curvas minimalistas y diagnostico wifi
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "firmware_v926/**"
+      - "chihiros_experimental/chihiros_protocol.h"
+      - "src/ui_v926.h"
+      - "src/ui_v9_icon.h"
+      - "src/schedule_core.h"
+      - "platformio_v926.ini"
+      - ".github/workflows/cielo_v926.yml"
+
+jobs:
+  construir:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 35
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Instalar PlatformIO y esptool
+        run: python -m pip install "platformio==6.1.18" "esptool==4.8.1"
+      - name: Comprobar la web Studio 9
+        run: |
+          python - <<'PY'
+          import re
+          from pathlib import Path
+          h=Path('src/ui_v926.h').read_text()
+          main=Path('firmware_v926/main.cpp').read_text()
+          assert h.startswith('#pragma once')
+          html=h[h.index('<!DOCTYPE html>'):h.index(')IWAGUMI_UI')]
+          for marker in ['id="viewLight"','id="viewCurves"','id="statusText"','id="chiPct"','id="pezPct"','id="saveCurve"','id="editCurve"','id="manualTests"','id="scrub"','id="chart"','id="modal"']:
+              assert marker in html,marker
+          for route in ['/api/status','/api/manual','/api/chihiros/manual','/api/chihiros/stop','/api/clock','/api/wifi','/api/wifi/forget','/api/chihiros/curve','/api/chihiros/curve/reset','/api/save','/api/reset']:
+              assert route in html and route in main,route
+          assert 'ui_v926.h' in main
+          assert 'id="wifiHome"' in html
+          assert 'function wifiSetup()' in html
+          for k in ['function pointEditor(','function applyPoint(','function saveProgram(','function importProgram(','function manualChooser(','function restoreProgram(','function exportProgram(']:assert k in html,k
+          assert 'Escenas</h2>' not in html
+          assert 'La luz.' not in html
+          assert 'data-scene="dawn"' not in html
+          home=html.split('<main id="viewLight"')[1].split('<main id="viewCurves"')[0]
+          assert 'data-lamp=' not in home
+          assert 'id="manualTests"' in html and 'id="importFile"' in html
+          assert 'iwagumi-cielo.local' in html
+          js=re.search(r'<script>([\s\S]*?)</script>',html)
+          assert js
+          Path('/tmp/cielo9.js').write_text(js.group(1))
+          Path('IWAGUMI_CIELO_V926_DEMO.html').write_text(html)
+          print('Studio 9 HTML:',len(html),'bytes, API compatible')
+          PY
+          node --check /tmp/cielo9.js
+          node - <<'JS'
+          const fs=require('fs'),vm=require('vm');
+          let code=fs.readFileSync('/tmp/cielo9.js','utf8');
+          const context={console,window:{addEventListener(){}}};
+          vm.createContext(context);
+          vm.runInContext(code+`
+            if(CHI.length!==17)throw Error("Chihiros debe preservar 17 puntos");
+            if(PEZ.length<20)throw Error("Faltan puntos Pez Verde");
+            if(vAt(CHI,880)[0]!==4)throw Error("Curva Chihiros no coincide");
+            if(vAt(CHI,60).some(v=>v!==0))throw Error("Noche Chihiros sin apagar");
+            if(vAt(PEZ,60).some(v=>v!==0))throw Error("Noche Pez Verde sin apagar");
+          `,context);
+          console.log('Las dos curvas son independientes y validas.');
+          JS
+      - name: Comprobar curva 28 puntos
+        run: |
+          g++ -std=c++11 -Isrc test/test_schedule.cpp -o /tmp/test_curve
+          /tmp/test_curve
+      - name: Compilar firmware completo
+        run: python -m platformio run -c platformio_v926.ini -e cielo_v926
+      - name: Guardar firmware solo aplicacion (conserva NVS)
+        run: |
+          cp .pio/build/cielo_v926/firmware.bin IWAGUMI_CIELO_V926_SOLO_APLICACION.bin
+          test -s IWAGUMI_CIELO_V926_SOLO_APLICACION.bin
+      - name: Crear imagen DIO80 con bootloader correcto
+        shell: bash
+        run: |
+          set -euo pipefail
+          B=".pio/build/cielo_v926"
+          BOOTAPP="$HOME/.platformio/packages/framework-arduinoespressif32/tools/partitions/boot_app0.bin"
+          python -m esptool --chip esp32s3 merge_bin \
+            --flash_mode dio --flash_freq 80m --flash_size 8MB \
+            -o IWAGUMI_CIELO_V926_WIFI_SEGURO_DIO80.bin \
+            0x0 "$B/bootloader.bin" \
+            0x8000 "$B/partitions.bin" \
+            0xe000 "$BOOTAPP" \
+            0x10000 "$B/firmware.bin"
+      - name: Verificar imagen y medidas de seguridad
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          img=Path("IWAGUMI_CIELO_V926_WIFI_SEGURO_DIO80.bin").read_bytes()
+          assert img[:4]==bytes.fromhex("e9 03 02 3f"),img[:4].hex()
+          code=Path("firmware_v926/main.cpp").read_text()
+          for x in ("WIFI_CONNECT_TIMEOUT_MS=12000","void forgetWifi()","void switchToLocalOnly()","void beginHomeWifi()","FULL_DEMO_MS=120000UL","void startFullDemo()","void stopFullDemo()","void tickFullDemo(uint32_t now)","if(!clockValid()){delay(10);return;}","writeFrame(POWER_ON)","void reapplyCurrent()","txFrames++","BLEAdvertisedDevice *cachedDevice","void chihirosTick(uint32_t now)","void chihirosStart()","void chihirosStop()","void chihirosManualPreview()","CH_PREVIEW_MS=8000UL","chRestorePending=preferences.getBool"):
+            assert x in code,x
+          assert 'preferences.putString("homePass",wifiPass);' in code
+          assert 'observeWifi' in code and 'wifiEventReason' in code
+          assert 'wifiLastResult' in code and 'bootReason' in code
+          assert 'wifiMark("ANTES_AP_STA_LLAMADA"' in code
+          assert 'wifiMark("DESPUES_AP_STA_LLAMADA"' in code
+          assert 'wifiMark("ANTES_WIFI_BEGIN"' in code
+          assert 'WiFi.setHostname("iwagumi-cielo")' not in code
+          assert 'WiFi.setSleep(false)' not in code
+          assert 'bool powerSaveOk=WiFi.setSleep(true);' in code
+          assert 'bool sleepAfterMode=WiFi.setSleep(true);' in code
+          assert 'WiFi.mode(WIFI_AP);WiFi.setSleep(true);' in code
+          segment=code[code.index('void beginHomeWifi(){'):code.index('void setWifi(){')]
+          assert '  WiFi.setSleep(false);' not in segment
+          assert 'WiFi.setSleep(false)' not in code
+          assert 'bool powerSaveOk=WiFi.setSleep(true);' in code
+          assert 'bool sleepAfterMode=WiFi.setSleep(true);' in code
+          assert 'WiFi.mode(WIFI_AP);WiFi.setSleep(true);' in code
+
+          for k in ['wifiMark("SOLICITUD_HTTP_RECIBIDA"','wifiMark("ANTES_AP_STA"','wifiMark("ANTES_WIFI_BEGIN"','wifiMark("WIFI_BEGIN_TERMINADO"','wifiMark("TIMEOUT_12S"','preferences.getString("wfStage"','preferences.putString("wfStage"','wifiBootSerial','wifiAttemptSerial','/diag-wifi']:
+            assert k in code,k
+          assert 'parseChiCurve' in code
+          assert 'chCurveDraft' in code and 'saveChiCurve' in code, "Guardar solo tras confirmar conexion"
+          a=code.index("void applyState(const LightState &desired){")
+          b=code.index("void setup(){",a)
+          apply=code[a:b]
+          assert apply.index("if(!needsOff && !starting") < apply.index("if(!connectBackground())"),"No conectar cuando el RGB no cambia"
+          assert 'if(client && client->isConnected())client->disconnect();' in apply,"BLE debe cerrarse tras el lote"
+          assert 'writeColor(desired)' in apply and 'writeBrightness(desired.brightness)' in apply
+          assert 'wifiSsid=preferences.getString("homeSsid"' in code, "Credenciales solo desde almacenamiento 9.1"
+          assert 'wifiConnectPending=true;wifiPendingAt=millis()+2500UL' in code
+          assert 'WiFi.mode(WIFI_AP);' in code and 'wifiApOk=WiFi.softAP(AP_NAME' in code
+          assert 'WiFi.mode(WIFI_AP_STA);' in code
+          assert 'if(chPhase==CH_IDLE && !chRestorePending && !chLiveEnabled && !manualMode && !fullDemoRunning)' in code
+          assert 'switchToLocalOnly();' in code
+          assert 'MDNS.begin("iwagumi-cielo")' in code
+          assert 'homeFailCount=1;preferences.putUChar("homeFail",homeFailCount);' in code
+          assert 'preferences.putBool("chAutoRestore",true)' in code,"Chihiros debe recuperar AUTO tras reboot"
+          assert 'chihirosTick(now);' in code
+          assert code.index("chihirosTick(now);") < code.index("if(!clockValid()){delay(10);return;}")
+          assert 'if(!clockValid() || web.arg("confirm")!="anyhour"' in code
+          assert 'secondOfDay()<870UL*60UL' not in code, "Sigue ventana horaria Chihiros"
+          assert 'Prueba manual limitada a 14:30' not in code, "Sigue ventana horaria Pez Verde"
+          assert 'Demostracion fisica solo de 14:30' not in code, "Sigue ventana horaria demo"
+          assert 'web.on("/api/chihiros/manual"' in code
+          assert 'chHoldUntil=millis()+CH_PREVIEW_MS' in code
+          assert 'preferences.putBool("chAutoRestore",true)' in code
+          assert 'web.on("/manifest.webmanifest"' in code
+          assert 'web.on("/icon-180.png"' in code
+          assert 'ui_v9_icon.h' in code
+          assert 'if(!chRestorePending){' in code
+          assert 'web.authenticate(' not in code and 'web.requestAuthentication(' not in code
+          assert 'bool authorized(){return true;}' in code
+          assert 'WEB_PASS=' not in code and 'WEB_USER=' not in code
+          assert 'void chRampTarget(' in code
+          assert 'chRampTarget(millis()-chLiveStarted,r,g,b)' in code
+          assert '/api/chihiros/ramp-test' in code
+          assert 'chRampTest=false' in code
+          assert 'chLiveTarget(secondOfDay(),chRampBaseR,chRampBaseG,chRampBaseB)' in code
+          assert 'id="chRampOn"' in page
+          assert 'function chRampDemoUi()' in page
+          assert 'My Chihiros' in page
+
+          assert 'AP_PASS="AcuarioRGB26!"' in code
+          assert 'CH_LIVE_TRIAL_MS=90000UL' in code
+          assert 'if(millis()-chLiveStarted>=CH_LIVE_TRIAL_MS)' in code
+          for x in ('void chLiveEnable(){','void chLiveDisable(){','void chLiveTick(uint32_t now){','/api/chihiros/live','/api/chihiros/live/stop','chLiveEnabled=false','chLiveSecondsLeft'):
+            assert x in code,x
+          assert 'web.on("/diag-wifi"' in code
+          page=Path("src/ui_v926.h").read_text()
+          for x in ('id="chLiveOn"','id="chLiveOff"','90 segundos','function chLiveEnableUi()','function timeChoices('):
+            assert x in page,x
+
+          print("Imagen 9.2.6 verificada, DIO80, Wi-Fi AP/STA controlado, AUTO BLE; bytes",len(img))
+          PY
+      - name: Guardar archivo para instalacion
+        uses: actions/upload-artifact@v4
+        with:
+          name: IWAGUMI_CIELO_V926_WIFI_SEGURO_DIO80
+          path: |
+            IWAGUMI_CIELO_V926_WIFI_SEGURO_DIO80.bin
+            IWAGUMI_CIELO_V926_SOLO_APLICACION.bin
+            IWAGUMI_CIELO_V926_DEMO.html
+          retention-days: 15
