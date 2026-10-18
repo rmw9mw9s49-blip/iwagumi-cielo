@@ -30,7 +30,7 @@ function send(signature=sig,body=content){
   body
  }),env);
 }
-const ok=await send();assert.equal(ok.status,200,await ok.text());
+const ok=await send();assert.equal(ok.status,200);
 const result=await ok.json();assert.equal(result.saved,true);
 assert(seen.some(x=>x.url.includes("/diagnosticos%2Fultimo.json")||
                         x.url.includes("/diagnosticos/ultimo.json")));
