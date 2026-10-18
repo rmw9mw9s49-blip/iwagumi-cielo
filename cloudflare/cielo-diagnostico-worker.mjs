@@ -98,8 +98,18 @@ export default {
     const serialized=JSON.stringify(report);
     if(/"homePass"|"otaPinHash"|"DEVICE_SECRET"|"GITHUB_TOKEN"/i.test(serialized))
       return json({error:"sensitive_field"},400);
-    const first=await upsert(env,"diagnosticos/ultimo.json",JSON.stringify(report,null,2)+"\n");
+    const archive=JSON.stringify(report,null,2)+"\n";
+    const first=await upsert(env,"diagnosticos/ultimo.json",archive);
     if(!first.ok) return json({error:"private_archive_unavailable"},502);
-    return json({saved:true,location:"private_github",version:report.firmware});
+    // Copia diaria compacta para comparar tendencias de los últimos 7 días.
+    // La última muestra nocturna reemplaza a la anterior del mismo día.
+    let dailySaved=false;
+    const now=new Date();
+    if(now.getUTCHours()>=21){
+      const day=now.toISOString().slice(0,10);
+      const daily=await upsert(env,"diagnosticos/dias/"+day+".json",archive);
+      dailySaved=daily.ok;
+    }
+    return json({saved:true,dailySaved,location:"private_github",version:report.firmware});
   }
 };
