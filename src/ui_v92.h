@@ -39,7 +39,7 @@ static const char UI_HTML[] PROGMEM = R"IWAGUMI_UI(<!DOCTYPE html>
 <div class="sheet-bg" id="modal"><section class="sheet" aria-modal="true" role="dialog"><div class="handle"></div><div id="modalBody"></div></section></div><div id="toast" class="toast" role="status" aria-live="polite"></div>
 <script>
 'use strict';
-const $=s=>document.getElementById(s),clamp=(v,a,b)=>Math.min(b,Math.max(a,v)),pad=n=>String(n).padStart(2,'0'),fmt=t=>pad(Math.floor(t/60)%24)+':'+pad(Math.floor(t%60));
+const $=s=>document.getElementById(s),clamp=(v,a,b)=>Math.min(b,Math.max(a,v)),pad=n=>String(n).padStart(2,'0'),fmt=t=>(t===1440?'24:00':pad(Math.floor(t/60)%24)+':'+pad(Math.floor(t%60)));
 const CHI=[[870,0,0,0],[880,4,3,1],[890,9,7,2],[900,18,14,5],[910,30,25,10],[920,51,45,29],[930,65,60,55],[940,70,65,60],[1310,70,65,60],[1320,65,60,55],[1330,61,50,29],[1340,56,41,15],[1350,48,27,8],[1360,37,15,2],[1370,22,5,0],[1380,1,1,2],[1440,0,0,0]];
 const PEZ=[[870,255,130,95,0],[875,255,137,100,2],[885,255,143,106,4],[895,255,154,116,7],[905,255,174,138,10],[915,255,196,165,14],[925,250,217,193,18],[935,240,238,230,20],[945,240,238,230,20],[1270,240,238,230,20],[1290,255,213,171,22],[1305,255,180,115,24],[1310,255,163,94,25],[1320,255,129,56,27],[1330,255,96,28,30],[1340,255,79,20,27],[1350,255,62,17,23],[1360,255,46,14,17],[1365,255,35,10,13],[1370,255,27,9,9],[1375,255,17,7,5],[1377,240,44,16,4],[1379,170,68,45,2],[1380,18,28,72,1],[1390,18,28,72,1],[1430,18,28,72,1],[1439,18,28,72,1],[1440,18,28,72,0]];
 const state={chi:CHI.map(p=>p.slice()),pez:PEZ.map(p=>p.slice()),connected:false,status:null,view:'light',curve:'both',scrub:1340,preview:null,busy:false,updated:0,dirty:{chi:false,pez:false},editWhich:'pez',editIndex:0};
