@@ -681,7 +681,7 @@ void chLiveTarget(uint32_t seconds,uint8_t &r,uint8_t &g,uint8_t &b){
  r=mix(lo.r,hi.r);g=mix(lo.g,hi.g);b=mix(lo.b,hi.b);
 }
 void chLiveTick(uint32_t now){
- if(!chLiveEnabled || chPhase!=CH_IDLE || chRestorePending)return;
+ if(!chLiveEnabled || chPhase!=CH_IDLE)return;
  if(!clockValid()){
    chLiveEnabled=false;chPhase=CH_RESTORE;chRetryAfter=0;
    chStatus="Control continuo detenido: reloj invalido; recuperando My Chihiros";return;
