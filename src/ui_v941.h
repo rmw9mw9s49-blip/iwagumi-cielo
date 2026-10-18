@@ -76,7 +76,8 @@ static const char UI_HTML[] PROGMEM = R"IWAGUMI_UI(<!DOCTYPE html>
 <p style="opacity:.8;font-size:12px">Los contadores recogen todos los envíos registrados, pero se agrupan por minutos para proteger la memoria flash. El historial rota para evitar llenar el almacenamiento.</p>
 </section>
 <section class="livePanel"><strong>Actualización OTA · sin cable</strong>
-<p><b>Versión instalada: 9.4.1</b>. Descarga el nuevo archivo BIN en el iPhone, selecciónalo aquí y el ATOM lo instalará por Wi-Fi sin Mac. Las curvas guardadas permanecen en NVS.</p>
+<p><b id="otaInstalledVersion">Versión instalada: consultando...</b>. Descarga el nuevo archivo BIN en el iPhone, selecciónalo aquí y el ATOM lo instalará por Wi-Fi sin Mac. Las curvas guardadas permanecen en NVS.</p>
+<p style="font-size:13px">Las próximas versiones verificadas estarán disponibles en el <a href="https://github.com/rmw9mw9s49-blip/iwagumi-cielo-updates-/releases" target="_blank" rel="noopener noreferrer">canal público de versiones CIELO ↗</a>. Primero descarga el BIN y después vuelve a este panel para instalarlo.</p>
 <p>Para activar OTA por primera vez: conéctate a <b>Iwagumi-RGB</b>, abre <b>192.168.4.1</b>, mantén pulsado durante <b>2 segundos el botón físico del ATOMS3 Lite</b>, y antes de dos minutos configura una clave OTA de al menos 12 caracteres. Después podrás instalar versiones nuevas desde tu iPhone en la red doméstica, eligiendo el archivo BIN.</p>
 <label style="display:block;margin:8px 0 4px" for="otaSecret">Clave de actualizaciones (mínimo 12 caracteres)</label>
 <input id="otaSecret" type="password" autocomplete="off" placeholder="Clave OTA elegida por ti" style="width:100%;padding:12px;border-radius:11px;background:#171a1e;color:white;border:1px solid #505256">
@@ -339,7 +340,7 @@ async function restoreProgram(){
  }catch(e){toast(e.message)}
 }
 function exportProgram(){
- const obj={name:'IWAGUMI CIELO',version:'9.4',exported:new Date().toISOString(),lights:{
+ const obj={name:'IWAGUMI CIELO',version:'9.4.1',exported:new Date().toISOString(),lights:{
   pezverde:{points:state.pez,unit:'rgb255-plus-brightness',source:'ATOM'},
   chihiros:{points:state.chi,unit:'percent',source:'ATOM-draft-or-continuous-if-enabled'}}};
  const url=URL.createObjectURL(new Blob([JSON.stringify(obj,null,2)],{type:'application/json'}));
@@ -459,12 +460,14 @@ async function serviceRefresh(){
   const r=await fetch('/api/service/status',{cache:'no-store'});
   if(!r.ok)throw Error('No se puede contactar con el ATOM');
   const d=await r.json();
+  if($('otaInstalledVersion'))$('otaInstalledVersion').textContent='Versión instalada: '+(d.version||'sin identificar');
+  if($('otaPair'))$('otaPair').style.display=d.otaPaired?'none':'';
   $('serviceStatus').textContent='Firmware '+d.version+' · LittleFS '+(d.filesystem?'activo':'sin montar')+
    ' · Eventos '+d.events+' · Muestras '+d.samples+' · Tramas Pez Verde '+d.pvTx+
    ' · Tramas Chihiros '+d.chTx+' · Fallos PV/CH '+d.pvErrors+'/'+d.chErrors+
    ' · RAM libre '+d.heap+' bytes';
   $('otaState').textContent=d.otaBusy?'Instalando... bytes '+d.otaBytes:
-    d.otaPaired?'Clave OTA configurada · '+d.otaError:'OTA inhabilitada hasta configurar clave';
+    d.otaPaired?'Clave OTA configurada · Lista para seleccionar BIN e instalar':'OTA inhabilitada hasta configurar clave';
  }catch(e){$('serviceStatus').textContent='Sin comunicación: '+e.message}
 }
 async function serviceCopy(onlyErrors){
