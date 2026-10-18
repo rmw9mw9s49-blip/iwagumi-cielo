@@ -1,0 +1,29 @@
+name: IWAGUMI CIELO 9.2 - Vista previa HTML
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "design_v9/CIELO_STUDIO_9_2_DEMO.html"
+      - ".github/workflows/cielo_v92_preview.yml"
+jobs:
+  html:
+    runs-on: ubuntu-22.04
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - name: Extraer interfaz sin firmware
+        run: |
+          cp design_v9/CIELO_STUDIO_9_2_DEMO.html IWAGUMI_CIELO_9_2_DEMO.html
+          python - <<'PY'
+          from pathlib import Path
+          s=Path('IWAGUMI_CIELO_9_2_DEMO.html').read_text()
+          assert 'id="editCurve"' in s and 'function pointEditor' in s
+          assert 'id="manualTests"' in s and 'id="wifiHome"' in s
+          assert 'data-scene="dawn"' not in s
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: IWAGUMI_CIELO_9_2_HTML_DEMO
+          path: IWAGUMI_CIELO_9_2_DEMO.html
+          retention-days: 30
