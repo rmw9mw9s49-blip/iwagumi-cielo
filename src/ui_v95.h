@@ -48,21 +48,12 @@ static const char UI_HTML[] PROGMEM = R"IWAGUMI_UI(<!DOCTYPE html>
 </details>
 
 <section class="livePanel" id="chLivePanel">
-<strong>Chihiros · Control nocturno</strong>
-<p>Curva Chihiros guardada en CIELO, interpolada por Bluetooth. Solo se activa cuando tú lo decides y vuelve después a My Chihiros.</p>
-<div class="liveButtons"><button id="chNightOn">Activar CIELO esta noche</button><button id="chNightOff">Volver a My Chihiros</button></div>
-<p id="chNightStatus">Listo para iniciar tras sincronizar reloj y Wi-Fi.</p>
-<p id="chNightMetrics">Sin actividad.</p>
+<strong>¿Quién controla Chihiros?</strong>
+<p id="chNightStatus">My Chihiros · AUTO (predeterminado y recomendado).</p>
+<div class="liveButtons"><button id="chNightOff">My Chihiros · AUTO</button><button id="chNightOn">Probar control CIELO</button></div>
+<details class="curveHelper"><summary>Cómo funciona</summary><p>My Chihiros mantiene su programa normal. Si eliges CIELO, ATOM controla temporalmente la curva solo entre las 14:00 y las 23:05. Después recupera AUTO; no es todavía un control automático de 24 horas.</p><p id="chNightMetrics">Sin actividad de CIELO.</p></details>
 </section>
-<section class="livePanel" id="pez94Panel">
-<strong>Pez Verde · Impacto 9.4</strong>
-<p>Fondo MUCHO más visible: púrpura/magenta al amanecer; amarillo dorado, naranja cobre y rojo carmín al anochecer. Conserva la luna azul final. El vinilo azul fijo se compensa con tonos extremos; intensidad máxima 50% aún sin validar físicamente.</p>
-<div class="liveButtons"><button id="pez94On">Aplicar colores intensos 9.4</button><button id="pez94Off">Recuperar colores anteriores</button></div>
-<p id="pez94Status">Tu curva anterior se mantiene hasta pulsar Aplicar.</p>
-</section>
-
-
-
+<p class="note" id="pez95DefaultNote">Pez Verde usa por defecto el cielo intenso: amanecer magenta, anochecer dorado/cobre y luna azul. Puedes editar la curva cuando queramos afinarla; no hay que aplicar un perfil aparte.</p>
 <input type="file" accept=".json,application/json" id="importFile" hidden>
 <div class="curveHelper" id="editMessage">Selecciona Chihiros o Pez Verde para editar.</div>
 <div class="lamps"><button class="lamp" data-lamp="chi"><span class="lamp-icon">☀</span><span class="lamp-copy"><strong>Chihiros</strong><small id="curveChiRgb">R 0 · G 0 · B 0</small></span><span class="lamp-side"><b id="curveChiPct">0%</b></span><span class="chevron">›</span></button><button class="lamp" data-lamp="pez"><span class="lamp-icon">◐</span><span class="lamp-copy"><strong>Pez Verde</strong><small id="curvePezRgb">R 0 · G 0 · B 0</small></span><span class="lamp-side"><b id="curvePezPct">0%</b></span><span class="chevron">›</span></button></div></main>
@@ -121,21 +112,7 @@ static const char UI_HTML[] PROGMEM = R"IWAGUMI_UI(<!DOCTYPE html>
 <p id="otaState">Pendiente de comprobar la clave OTA.</p>
 <p style="opacity:.78;font-size:12px">Por seguridad, todavía no descargamos automáticamente firmware del repositorio privado de GitHub ni guardamos credenciales GitHub en el ATOM. OTA local protegida sí está implementada. No cortes la alimentación durante la instalación.</p>
 </section></details>
-<details class="livePanel" id="laboratorio94" style="margin-top:16px">
-<summary style="font-weight:700;cursor:pointer">Laboratorio avanzado · pruebas antiguas</summary>
-<p>Pruebas BLE y perfiles históricos conservados para diagnósticos. No son necesarios para cambiar tus curvas habituales.</p>
-<div class="editorActions minorActions"><button id="manualTests">Prueba manual ↗</button><button id="autoBoth">Detener pruebas y recuperar AUTO</button></div>
-<section class="livePanel" id="chiLegacyPreset"><strong>Perfiles Chihiros anteriores</strong><div class="liveButtons"><button id="chi931On">Aplicar nueva curva Chihiros</button><button id="chi931Off">Restaurar puntos anteriores</button></div>
-<p id="chi931Status">Primero aplica los nuevos puntos. La curva anterior se guardará como copia.</p>
-<p>CIELO interpolará los nuevos puntos cada 2 segundos, manteniendo Bluetooth abierto. My Chihiros seguirá con su programa original hasta que actives CIELO.</p>
-</section>
-<section class="livePanel" id="pez93Panel">
-<strong>Pez Verde · Cielo rosado 9.3.1</strong>
-<p>Amanecer magenta/rosa con un toque púrpura para compensar el vinilo azul. Atardecer amarillo dorado, ámbar y rojo; conserva sin cambios el tramo azul nocturno de 22:55–24:00.</p>
-<div class="liveButtons"><button id="pez93On">Aplicar cielo rosado y dorado</button><button id="pez93Off">Recuperar curva anterior</button></div>
-<p id="pez93Status">Se aplica solo al pulsar el botón, no durante la instalación.</p>
-</section>
-<section class="livePanel" id="stormPanel">
+<details class="livePanel" id="stormPanel"><summary style="cursor:pointer;font-weight:600">Tormenta opcional · en pruebas</summary>
 <strong>Tormenta · diez minutos</strong>
 <p>Nubes sobre el iwagumi: las dos luces se oscurecen gradualmente hacia azul pizarra. Dos relámpagos suaves, sin parpadeo rápido, y regreso progresivo a la iluminación natural.</p>
 <div class="liveButtons"><button id="stormOn">Iniciar tormenta · 10 min</button><button id="stormOff">Detener tormenta</button></div>
@@ -147,16 +124,6 @@ static const char UI_HTML[] PROGMEM = R"IWAGUMI_UI(<!DOCTYPE html>
 <div class="liveButtons" style="margin-top:9px"><button id="stormReportOpen">Ver informe de diagnóstico</button><button id="stormReportCopy">Copiar informe</button></div>
 <p style="font-size:12px;opacity:.78">Conserva el último informe al finalizar e incluso si el ATOM se reinicia. También puedes guardar el texto desde Safari. El informe distingue órdenes BLE transmitidas de cambios físicos verificados.</p>
 <p>El sonido sale únicamente de Safari en el iPhone si lo activas y mantienes esta página abierta. El ATOM no tiene altavoz. Si se interrumpe la prueba, el ATOM solicita AUTO a Chihiros y recupera la curva habitual de Pez Verde.</p>
-</section>
-<details class="livePanel" id="chiExtraTests"><summary style="font-size:13px;color:#d9d9d6;cursor:pointer">Diagnóstico avanzado · seis pruebas</summary>
-<p>Ensayos A–F de la 9.2.8, conservados como herramientas de diagnóstico. No ejecutarlos mientras CIELO controla el atardecer.</p>
-<div class="liveButtons"><button data-chi-test="1">A · Fija, reconexión · 45 s</button><button data-chi-test="2">B · Fija, enlace · 45 s</button></div>
-<div class="liveButtons" style="margin-top:9px"><button data-chi-test="3">C · Solo rojo · 65 s</button><button data-chi-test="4">D · Fundido 15% · 90 s</button></div>
-<div class="liveButtons" style="margin-top:9px"><button data-chi-test="5">E · Fundido 60% · 120 s</button><button data-chi-test="6">F · Curva · 90 s</button></div>
-<p id="chLiveStatus">Sin prueba activa.</p><p id="chTestMetrics">Sin resultados.</p>
-<div id="chTestHistory" style="white-space:pre-wrap;font-size:12px;line-height:1.6">Resultados disponibles tras cada ensayo.</div>
-<div class="liveButtons"><button id="chLiveOff">Detener prueba y solicitar AUTO</button></div>
-</details>
 </details></main>
 <nav class="bottom" aria-label="Secciones"><button class="tab active" data-view="light"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M6 17a9 9 0 1 1 12 0M9 20h6m-5 3h4"/></svg>Luz</button><button class="tab" data-view="curves"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M2 18L8 12l5 3 9-10M2 22h20"/></svg>Curvas</button><button class="tab" data-view="service"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M12 2v4m0 12v4M4.9 4.9l2.8 2.8m8.6 8.6 2.8 2.8M2 12h4m12 0h4M4.9 19.1l2.8-2.8m8.6-8.6 2.8-2.8"/><circle cx="12" cy="12" r="4"/></svg>Servicio</button></nav></div>
 <div class="sheet-bg" id="modal"><section class="sheet" aria-modal="true" role="dialog"><div class="handle"></div><div id="modalBody"></div></section></div><div id="toast" class="toast" role="status" aria-live="polite"></div>
@@ -164,7 +131,7 @@ static const char UI_HTML[] PROGMEM = R"IWAGUMI_UI(<!DOCTYPE html>
 'use strict';
 const $=s=>document.getElementById(s),clamp=(v,a,b)=>Math.min(b,Math.max(a,v)),pad=n=>String(n).padStart(2,'0'),fmt=t=>(t===1440?'24:00':pad(Math.floor(t/60)%24)+':'+pad(Math.floor(t%60)));
 const CHI=[[870,0,0,0],[880,4,3,1],[890,9,7,2],[900,18,14,5],[910,30,25,10],[920,51,45,29],[930,65,60,55],[940,70,65,60],[1310,70,65,60],[1320,65,60,55],[1330,61,50,29],[1340,56,41,15],[1350,48,27,8],[1360,37,15,2],[1370,22,5,0],[1380,1,1,2],[1440,0,0,0]];
-const PEZ=[[870,255,130,95,0],[875,255,137,100,2],[885,255,143,106,4],[895,255,154,116,7],[905,255,174,138,10],[915,255,196,165,14],[925,250,217,193,18],[935,240,238,230,20],[945,240,238,230,20],[1270,240,238,230,20],[1290,255,213,171,22],[1305,255,180,115,24],[1310,255,163,94,25],[1320,255,129,56,27],[1330,255,96,28,30],[1340,255,79,20,27],[1350,255,62,17,23],[1360,255,46,14,17],[1365,255,35,10,13],[1370,255,27,9,9],[1375,255,17,7,5],[1377,240,44,16,4],[1379,170,68,45,2],[1380,18,28,72,1],[1390,18,28,72,1],[1430,18,28,72,1],[1439,18,28,72,1],[1440,18,28,72,0]];
+const PEZ=[[870,210,0,145,0],[875,210,0,145,2],[885,255,0,140,7],[895,255,12,120,13],[905,255,45,110,19],[915,255,100,78,25],[925,255,174,145,25],[935,240,238,230,20],[940,240,238,230,20],[1270,240,238,230,20],[1285,255,218,145,30],[1300,255,164,31,38],[1315,255,104,3,46],[1325,255,85,0,50],[1335,255,49,3,46],[1345,255,17,20,40],[1355,225,6,30,28],[1365,172,5,45,18],[1370,190,16,85,12],[1375,255,72,36,5],[1377,218,112,80,4],[1379,155,142,160,2],[1380,130,156,187,1],[1390,130,156,187,1],[1430,130,156,187,1],[1439,130,156,187,1],[1440,130,156,187,0]];
 const state={chi:CHI.map(p=>p.slice()),pez:PEZ.map(p=>p.slice()),connected:false,status:null,view:'light',curve:'both',scrub:1340,preview:null,busy:false,updated:0,dirty:{chi:false,pez:false},editWhich:'pez',editIndex:0};
 let toastTimer;
 function toast(s){$('toast').textContent=s;$('toast').classList.add('show');clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('toast').classList.remove('show'),3600)}
@@ -680,7 +647,7 @@ async function chLiveDisableUi(){
  catch(e){toast(e.message)}
 }
 function init(){document.querySelectorAll('[data-view]').forEach(b=>b.onclick=()=>nav(b.dataset.view));document.querySelectorAll('[data-lamp]').forEach(b=>b.onclick=()=>{chooseCurve(b.dataset.lamp);state.editIndex=0;pointEditor(b.dataset.lamp)});
-document.querySelectorAll('[data-curve]').forEach(b=>b.onclick=()=>{chooseCurve(b.dataset.curve)});$('openSettings').onclick=settings;$('editCurve').onclick=()=>{state.editIndex=0;pointEditor(selectedCurve())};$('saveCurve').onclick=saveProgram;$('resetCurve').onclick=restoreProgram;$('exportProfile').onclick=exportProgram;$('loadProfile').onclick=()=>$('importFile').click();$('importFile').onchange=importProgram;$('manualTests').onclick=manualChooser;$('autoBoth').onclick=restoreAll;document.querySelectorAll('[data-chi-test]').forEach(b=>b.onclick=()=>runChTest(b.dataset.chiTest));$('chLiveOff').onclick=chLiveDisableUi;$('chNightOn').onclick=chNightStart;$('chNightOff').onclick=chNightStop;$('chi931On').onclick=chiAuroraApply;$('chi931Off').onclick=chiAuroraRestore;$('pez94On').onclick=pezImpactApply;$('pez94Off').onclick=pezImpactRestore;
+document.querySelectorAll('[data-curve]').forEach(b=>b.onclick=()=>{chooseCurve(b.dataset.curve)});$('openSettings').onclick=settings;$('editCurve').onclick=()=>{state.editIndex=0;pointEditor(selectedCurve())};$('saveCurve').onclick=saveProgram;$('resetCurve').onclick=restoreProgram;$('exportProfile').onclick=exportProgram;$('loadProfile').onclick=()=>$('importFile').click();$('importFile').onchange=importProgram;$('chNightOn').onclick=chNightStart;$('chNightOff').onclick=chNightStop;
 $('diagView').onclick=diagViewUi;
 $('diagDownload').onclick=()=>window.open('/api/diagnostico/maestro?download=1','_blank');
 $('diagSync').onclick=diagSyncUi;
@@ -688,6 +655,6 @@ $('diagSaveCloud').onclick=diagSaveCloudUi;
 $('diagDisableCloud').onclick=diagDisableCloudUi;
 $('serviceRefresh').onclick=serviceRefresh;
 $('otaPair').onclick=otaPairUi;$('otaInstall').onclick=otaInstallUi;$('cloudCheck').onclick=cloudCheckUi;$('cloudInstall').onclick=cloudInstallUi;
-$('stormOn').onclick=stormStartUi;$('stormOff').onclick=stormStopUi;$('stormSound').onclick=toggleStormSound;$('stormTestSound').onclick=stormTestSoundUi;$('stormReportOpen').onclick=()=>window.open('/api/storm/report','_blank');$('stormReportCopy').onclick=stormCopyReport;$('pez93On').onclick=pezWarmApply;$('pez93Off').onclick=pezWarmRestore;$('scrub').oninput=e=>{state.scrub=Number(e.target.value);state.preview=state.scrub;render()};$('resetTime').onclick=()=>{state.scrub=currentClock();state.preview=null;$('scrub').value=state.scrub;render()};$('modal').onclick=e=>{if(e.target===$('modal'))close()};document.addEventListener('keydown',e=>{if(e.key==='Escape')close()});state.scrub=currentClock();$('scrub').value=state.scrub;render();sync();serviceRefresh();setInterval(()=>{if(!state.preview){state.scrub=currentClock();$('scrub').value=state.scrub}sync()},6000)}
+$('stormOn').onclick=stormStartUi;$('stormOff').onclick=stormStopUi;$('stormSound').onclick=toggleStormSound;$('stormTestSound').onclick=stormTestSoundUi;$('stormReportOpen').onclick=()=>window.open('/api/storm/report','_blank');$('stormReportCopy').onclick=stormCopyReport;$('scrub').oninput=e=>{state.scrub=Number(e.target.value);state.preview=state.scrub;render()};$('resetTime').onclick=()=>{state.scrub=currentClock();state.preview=null;$('scrub').value=state.scrub;render()};$('modal').onclick=e=>{if(e.target===$('modal'))close()};document.addEventListener('keydown',e=>{if(e.key==='Escape')close()});state.scrub=currentClock();$('scrub').value=state.scrub;render();sync();serviceRefresh();setInterval(()=>{if(!state.preview){state.scrub=currentClock();$('scrub').value=state.scrub}sync()},6000)}
 window.addEventListener('DOMContentLoaded',init);
 </script></body></html>)IWAGUMI_UI";
