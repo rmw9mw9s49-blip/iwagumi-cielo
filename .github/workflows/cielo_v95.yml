@@ -90,6 +90,22 @@ jobs:
           assert b[0]==0xe9,b[0]
           print('BIN app-only:',p.name,'bytes:',len(b),'SHA256:',sha256(b).hexdigest())
           PY
+      - name: Preparar contenido binario verificado para publicar vía GitHub privado
+        # Solo datos del firmware ya destinado a distribución pública.
+        # No expone el código fuente, secretos, ni información de NVS.
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          from base64 import b64encode
+          from hashlib import sha256
+          data=Path('IWAGUMI_CIELO_V95_SOLO_APLICACION.bin').read_bytes()
+          encoded=b64encode(data).decode()
+          print('CIELO_BIN_HASH:'+sha256(data).hexdigest())
+          print('CIELO_BIN_SIZE:'+str(len(data)))
+          print('CIELO_BIN_B64_LENGTH:'+str(len(encoded)))
+          for i in range(0,len(encoded),4096):
+             print('CIELO_B64:'+str(i//4096)+':'+encoded[i:i+4096])
+          PY
       - name: Guardar archivo OTA solo aplicación
         uses: actions/upload-artifact@v4
         with:
