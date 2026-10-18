@@ -55,3 +55,7 @@ El usuario confirmó que durante los dos episodios **las DOS luminarias quedaron
 ## Acceso por AP Iwagumi-RGB durante el congelamiento
 
 El usuario intentó acceder también por la red Wi-Fi propia **Iwagumi-RGB** al panel HTML interno, sin éxito mientras ambas luces y la interfaz de la red doméstica estaban congeladas. Esto refuerza un problema del dispositivo/servidor común y reduce la probabilidad de que fuera un fallo exclusivo del router doméstico. **Pendiente de aclarar:** si el teléfono consiguió asociarse a la SSID Iwagumi-RGB y solo falló la carga en `http://192.168.4.1`, o si ni siquiera pudo conectarse a la SSID. La distinción cambia el diagnóstico (bucle HTTP bloqueado frente a subsistema Wi-Fi no operativo). 
+
+## Aclaración confirmada sobre el AP
+
+**Confirmado por el usuario:** durante el congelamiento, el iPhone **sí logró asociarse a la red Wi-Fi Iwagumi-RGB**, pero **no cargaba la interfaz HTML interna** de CIELO. Por lo tanto, la red AP seguía permitiendo asociación mientras el servidor web compartido no procesaba solicitudes. Es una evidencia fuerte de bloqueo/atasco del bucle principal o de su servidor HTTP, coherente con que las dos luces no recibían cambios, pero no prueba por sí sola que BLE sea la causa raíz ni que toda la pila Wi-Fi operara normalmente. Se descarta la hipótesis de imposibilidad de asociación a la SSID.
