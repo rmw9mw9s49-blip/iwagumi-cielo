@@ -152,7 +152,7 @@ void status(){
   s+=",\"wifiStatus\":\""+wifiStatus+"\",\"wifiConnecting\":"+boolStr(wifiAttempting || wifiConnectPending);
   s+=",\"wifiSaved\":"+boolStr(homeSaved);
   s+=",\"homeIp\":\""+(sta?WiFi.localIP().toString():String(""))+"\"";
-  s+=",\"wifiRecovery\":\""+String(WiFi.softAPIP())+"\"";
+  s+=",\"wifiRecovery\":\""+WiFi.softAPIP().toString()+"\"";
   s+=",\"manual\":"+boolStr(manualMode)+",\"power\":"+boolStr(powerIsOn);
   s+=",\"previewSeconds\":"+String(manualMode && manualUntil>millis()?(manualUntil-millis()+999)/1000:0);
   s+=",\"fullDemo\":"+boolStr(fullDemoRunning)+",\"fullDemoMinute\":"+String(fullDemoMinute);
