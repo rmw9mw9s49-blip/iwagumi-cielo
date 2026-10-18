@@ -108,7 +108,8 @@ jobs:
           assert 'WiFi.softAP(AP_NAME' in firmware
           assert 'chRestorePending=preferences.getBool("chAutoRestore",false)' in firmware
           assert 'preferences.putBool("chAutoRestore",true)' in firmware
-          assert 'if(chPhase==CH_IDLE && chRestorePending)' in firmware
+          assert 'if(chPhase==CH_IDLE && chRestorePending && !chLiveEnabled)' in firmware
+          assert 'if(chPhase==CH_IDLE && chRestorePending)chPhase=CH_RESTORE;' not in firmware
           assert 'if(!chConnect() || !chAuto())' in firmware
           assert 'web.authenticate(' not in firmware
           assert 'bool authorized(){return true;}' in firmware
