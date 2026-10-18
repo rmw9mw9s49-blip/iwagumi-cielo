@@ -1038,9 +1038,7 @@ void chEveningEnable(){
  if(!clockValid()||!homeSaved||WiFi.status()!=WL_CONNECTED){
    web.send(409,"text/plain; charset=utf-8","Conecta Wi-Fi de casa y sincroniza el reloj antes de activar.");return;
  }
- if(!preferences.getBool("chi931Active",false)){
-   web.send(409,"text/plain; charset=utf-8","Primero pulsa Aplicar aurora Chihiros 9.3.1.");return;
- }
+ // Puede usarse cualquier curva Chihiros valida: preset 9.3.1 o perfil JSON importado.
  uint32_t sec=secondOfDay();
  if(sec<14UL*3600UL || sec>=23UL*3600UL){
    web.send(409,"text/plain; charset=utf-8","La sesion solo puede empezar entre las 14:00 y las 23:00.");return;
