@@ -2,6 +2,9 @@
 // CIELO 9.4 - Servicio persistente y actualización OTA local, sin credenciales GitHub.
 // Debe incluirse DESPUES de las funciones de luminarias y ANTES de setup().
 static bool srvFsOk=false,srvEnabled=false;
+static const uint8_t CIELO94_BUTTON=41;
+static uint32_t otaPairWindowUntil=0,otaPressStart=0;
+static bool otaPressedPreviously=false;
 static uint32_t srvSampleAt=0,srvLastPvFrames=0,srvLastChFrames=0,srvLastPvErrors=0,srvLastChErrors=0;
 static uint32_t srvLastPvBatches=0,srvLastChWrites=0;
 static uint32_t srvChiLastFrameAt=0,srvChiGapMax=0,srvBootMs=0;
@@ -39,7 +42,13 @@ void srvEvent(const String &tag,const String &message){
 }
 void srvInit(){
  srvBootMs=millis();
- srvFsOk=LittleFS.begin(true);
+ // Montar sin formatear un historial ya existente; inicializar formato solo UNA vez.
+ srvFsOk=LittleFS.begin(false);
+ if(!srvFsOk && !preferences.getBool("srvFsFormatDone",false)){
+    srvFsOk=LittleFS.begin(true);
+    preferences.putBool("srvFsFormatDone",true);
+ }
+ pinMode(CIELO94_BUTTON,INPUT_PULLUP);
  srvEnabled=srvFsOk;
  if(srvFsOk){
    srvEvent("INICIO",String("Firmware 9.4.0; causa reset=")+String(int(esp_reset_reason()))+
@@ -51,6 +60,16 @@ void srvInit(){
  srvSampleAt=millis();
 }
 void srvTick(){
+ uint32_t current=millis();
+ bool pressed=(digitalRead(CIELO94_BUTTON)==LOW);
+ if(pressed&&!otaPressedPreviously)otaPressStart=current;
+ if(pressed && current-otaPressStart>=2000UL && (int32_t)(otaPairWindowUntil-current)<=0
+   && !stormActive && !chLiveEnabled && !fullDemoRunning && !manualMode
+   && chPhase==CH_IDLE && !chRestorePending){
+      otaPairWindowUntil=current+120000UL;
+      srvEvent("OTA","Boton fisico: ventana de emparejamiento 120 segundos");
+ }
+ otaPressedPreviously=pressed;
  if(otaRestartAt && (int32_t)(millis()-otaRestartAt)>=0){ESP.restart();return;}
  if(!srvEnabled)return;
  uint32_t now=millis();
@@ -161,6 +180,10 @@ void otaPairRoute(){
  if(!authorized())return;
  if(!otaOnAP()){web.send(403,"text/plain; charset=utf-8",
  "Configuracion inicial solo desde Wi-Fi Iwagumi-RGB (192.168.4.1)");return;}
+ if(!otaPairWindowUntil || (int32_t)(otaPairWindowUntil-millis())<=0){
+   web.send(403,"text/plain; charset=utf-8",
+     "Mantén presionado el botón físico ATOMS3 Lite durante 2 segundos y configura la clave desde Iwagumi-RGB.");return;
+ }
  if(preferences.getString("otaPinHash","").length()==64){
    web.send(409,"text/plain","OTA ya emparejado. No se sustituye PIN desde una ruta sin autenticar.");return;
  }
@@ -172,7 +195,8 @@ void otaPairRoute(){
  if(preferences.putString("otaPinHash",hash)==0){
    web.send(500,"text/plain","No se pudo guardar clave");return;
  }
- srvEvent("OTA","Proteccion OTA activada desde AP, no se guarda la clave en logs");
+ otaPairWindowUntil=0;
+ srvEvent("OTA","Proteccion OTA activada desde AP y confirmación física");
  web.send(200,"text/plain","Actualizaciones OTA protegidas con clave. No la pierdas.");
 }
 bool otaHasKey(){
