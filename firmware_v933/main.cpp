@@ -1258,29 +1258,30 @@ String stormReportText(){
    return stormLastReport;
  }
  String report;report.reserve(3200);
- report+="IWAGUMI CIELO 9.3.3 - INFORME TORMENTA\\n";
- report+="Ensayo #"+String(stormRunNumber)+"\\n";
- report+="Inicio: "+stormRunDate+"\\n";
- report+="Fin: "+(stormEndDate.length()?stormEndDate:String("en curso"))+"\\n";
- report+="Motivo: "+(stormEndReason.length()?stormEndReason:String("en curso"))+"\\n";
- report+="Duracion observada: "+String(stormElapsedMs/1000UL)+" segundos de 600\\n";
- report+="Estado: "+String(stormActive?"EN CURSO":stormPendingRestore?"RESTAURACION PENDIENTE":"FINALIZADO")+"\\n";
+ report+="IWAGUMI CIELO 9.3.3 - INFORME TORMENTA\n";
+ report+="Ensayo #"+String(stormRunNumber)+"\n";
+ report+="Inicio: "+stormRunDate+"\n";
+ report+="Fin: "+(stormEndDate.length()?stormEndDate:String("en curso"))+"\n";
+ report+="Motivo: "+(stormEndReason.length()?stormEndReason:String("en curso"))+"\n";
+ report+="Duracion observada: "+String(stormElapsedMs/1000UL)+" segundos de 600\n";
+ report+="Estado: "+String(stormActive?"EN CURSO":stormPendingRestore?"RESTAURACION PENDIENTE":"FINALIZADO")+"\n";
  report+="Pez Verde: intentos "+String(stormPezAttempts)+", lotes transmitidos "+String(stormPezWrites)
-    +", sin cambios "+String(stormPezSkipped)+", fallos "+String(stormPezFailures)+"\\n";
+    +", sin cambios "+String(stormPezSkipped)+", fallos "+String(stormPezFailures)+"\n";
  report+="Chihiros: tramas/lotes "+String(stormChiWrites)+", sin cambio "+String(stormChiSkipped)
-    +", reconexiones "+String(stormChiReconnections)+", fallos "+String(stormChiFailures)+"\\n";
+    +", reconexiones "+String(stormChiReconnections)+", fallos "+String(stormChiFailures)+"\n";
  report+="Chihiros BLE: intervalo ultimo "+String(stormChiLastGapMs)+"ms, maximo "+String(stormChiMaxGapMs)
-    +"ms, escritura ultima "+String(stormChiLastTxMs)+"ms, maxima "+String(stormChiMaxTxMs)+"ms\\n";
- report+="Relampagos disparados: "+String(stormLastLightning)+"/2\\n";
- report+="Memoria RAM minima: "+String(stormMinHeap)+" bytes\\n";
- report+="AUTO Chihiros enviado por BLE: "+String(stormChiAutoSent?"SI":"NO/pendiente")+"\\n";
- report+="Pez Verde retorno a curva: "+String(stormPezRestored?"ORDEN ENVIADA":"NO/pendiente")+"\\n";
- report+="AVISO: escritura BLE aceptada no prueba cambio visual ni estado fisico de la pantalla.\\n";
- report+="EVENTOS\\n";
- for(uint8_t i=0;i<stormEventCount;i++)report+=stormEvents[i]+"\\n";
+    +"ms, escritura ultima "+String(stormChiLastTxMs)+"ms, maxima "+String(stormChiMaxTxMs)+"ms\n";
+ report+="Relampagos disparados: "+String(stormLastLightning)+"/2\n";
+ report+="Memoria RAM minima: "+String(stormMinHeap)+" bytes\n";
+ report+="AUTO Chihiros enviado por BLE: "+String(stormChiAutoSent?"SI":"NO/pendiente")+"\n";
+ report+="Pez Verde retorno a curva: "+String(stormPezRestored?"ORDEN ENVIADA":"NO/pendiente")+"\n";
+ report+="AVISO: escritura BLE aceptada no prueba cambio visual ni estado fisico de la pantalla.\n";
+ report+="EVENTOS\n";
+ for(uint8_t i=0;i<stormEventCount;i++)report+=stormEvents[i]+"\n";
  return report;
 }
 void stormReportSave(){
+ stormLastReport=""; // Volver a componer el informe con los dos retornos AUTO actualizados.
  stormLastReport=stormReportText();
  stormReportSaved=preferences.putString("stormReport",stormLastReport)>0;
  Serial.println(String("[TORMENTA] Informe guardado NVS: ")+(stormReportSaved?"SI":"NO"));
@@ -1532,8 +1533,8 @@ void setup(){
   stormLastReport=preferences.getString("stormReport","");
   stormRunNumber=preferences.getUInt("stormRun",0);
   if(preferences.getBool("stormInProgress",false)){
-    stormLastReport+="\\nINTERRUMPIDA: reinicio durante la tormenta o antes de terminar recuperación; causa de reinicio "+
-      String(int(esp_reset_reason()))+". AUTO Chihiros se reintentará si estaba pendiente.\\n";
+    stormLastReport+="\nINTERRUMPIDA: reinicio durante la tormenta o antes de terminar recuperación; causa de reinicio "+
+      String(int(esp_reset_reason()))+". AUTO Chihiros se reintentará si estaba pendiente.\n";
     preferences.putString("stormReport",stormLastReport);
     preferences.putBool("stormInProgress",false);
   }
