@@ -327,7 +327,7 @@ async function restoreProgram(){
  }catch(e){toast(e.message)}
 }
 function exportProgram(){
- const obj={name:'IWAGUMI CIELO',version:'9.3',exported:new Date().toISOString(),lights:{
+ const obj={name:'IWAGUMI CIELO',version:'9.4',exported:new Date().toISOString(),lights:{
   pezverde:{points:state.pez,unit:'rgb255-plus-brightness',source:'ATOM'},
   chihiros:{points:state.chi,unit:'percent',source:'ATOM-draft-or-continuous-if-enabled'}}};
  const url=URL.createObjectURL(new Blob([JSON.stringify(obj,null,2)],{type:'application/json'}));
