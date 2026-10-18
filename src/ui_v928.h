@@ -51,6 +51,8 @@ static const char UI_HTML[] PROGMEM = R"IWAGUMI_UI(<!DOCTYPE html>
 <div class="liveButtons" style="margin-top:9px"><button data-chi-test="5">E · RGB bajada amplia · 120 s</button><button data-chi-test="6">F · Curva real CIELO · 90 s</button></div>
 <p id="chLiveStatus" style="margin:16px 0 8px">Sin prueba activa. Elige A o B para comparar las conexiones.</p>
 <p id="chTestMetrics" style="font-size:13px;line-height:1.7;opacity:.83">Los resultados (envíos, conexiones e intervalos) aparecerán aquí.</p>
+<p style="margin-top:12px;font-weight:600">Informe acumulado · seis ensayos</p>
+<div id="chTestHistory" style="white-space:pre-wrap;font-size:12px;line-height:1.7;opacity:.88">Aún no hay resultados. Al terminar cada ensayo, se añade una línea aquí.</div>
 <div class="liveButtons" style="margin-top:12px"><button id="chLiveOff">Detener y solicitar AUTO</button></div>
 <p>Durante cualquier prueba, CIELO controla temporalmente la Chihiros. Cierra My Chihiros para evitar conexiones simultáneas. Al terminar se envía AUTO, pero comprueba físicamente que se recupera. No desconectes el ATOM durante una prueba.</p>
 </section>
@@ -104,6 +106,7 @@ function render(){
  $('curvePezPct').textContent=pp[3]+'%';
  $('editMessage').textContent=state.curve==='both'?'Selecciona una luz. Añade o edita puntos y pulsa Guardar.':state.curve==='chi'?'Chihiros · Guarda el perfil y pulsa Probar curva CIELO para ensayarlo 90 s.':'Pez Verde · Guardar actualiza su curva automática.';
  if($('chLiveStatus'))$('chLiveStatus').textContent=d?.chContinuous?'PRUEBA '+(d.chTest||'?')+' en curso · RGB '+(d.chLiveRgb||[]).join('/')+' · '+(d.chLiveSecondsLeft||0)+' s restantes':d?.chActive?'Restaurando AUTO por Bluetooth: espera antes de empezar otra':(d?.chStatus?.includes('AUTO enviado por BLE')?'AUTO transmitido · verifica físicamente la luz':'Listo para la siguiente prueba, solo si la Chihiros está en AUTO');
+ if($('chTestHistory'))$('chTestHistory').textContent=Array.isArray(d?.chReports)?d.chReports.map((s,i)=>s?(''+(i+1)+'. '+s):(''+(i+1)+'. Sin probar')).join('\n'):'Sin resultados';
  if($('chTestMetrics'))$('chTestMetrics').textContent=(d?.chLastSummary||'Sin ensayos')+' · Envíos: '+(d?.chTxCount||0)+' · Conexiones: '+(d?.chConnectCount||0)+' · Tramas: '+(d?.chFrameCount||0)+' · Fallos: '+(d?.chTestErrorCount||0)+' · Intervalo último/máximo: '+((d?.chGapMs||0)/1000).toFixed(1)+'/'+((d?.chGapMaxMs||0)/1000).toFixed(1)+' s · Envío último/máximo: '+((d?.chTxMs||0)/1000).toFixed(1)+'/'+((d?.chTxMaxMs||0)/1000).toFixed(1)+' s · Intentos AUTO: '+(d?.chAutoAttempts||0);
  document.querySelectorAll('[data-chi-test]').forEach(b=>b.disabled=!!d?.chContinuous||!!d?.chActive||!state.connected);
  if($('chLiveOff'))$('chLiveOff').disabled=!d?.chContinuous&&!d?.chActive;
