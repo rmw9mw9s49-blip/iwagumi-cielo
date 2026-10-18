@@ -23,6 +23,7 @@
 #include "../src/schedule_core.h"
 #include "../chihiros_experimental/chihiros_protocol.h"
 #include "../src/ui_v9.h"
+#include "../src/ui_v9_icon.h"
 
 static const char *AP_NAME="Iwagumi-RGB";
 static const char *AP_PASS="AcuarioRGB26!";
@@ -350,8 +351,9 @@ void chihirosManualPreview(){
 }
 void chihirosStop(){
   if(!authorized())return;
-  if(chPhase==CH_IDLE && !chRestorePending){
-    web.send(200,"text/plain; charset=utf-8","Chihiros esta bajo su propio AUTO.");return;
+  if(!chRestorePending){
+    preferences.putBool("chAutoRestore",true);
+    chRestorePending=true;
   }
   chPhase=CH_RESTORE;chRetryAfter=0;
   chStatus="Regreso inmediato a AUTO solicitado";
@@ -372,10 +374,18 @@ void startWeb(){
   web.on("/api/chihiros/start",HTTP_POST,chihirosStart);
   web.on("/api/chihiros/manual",HTTP_POST,chihirosManualPreview);
   web.on("/api/chihiros/stop",HTTP_POST,chihirosStop);
+  web.on("/icon-180.png",HTTP_GET,[](){
+    if(!authorized())return;
+    web.send_P(200,"image/png",(PGM_P)CIELO_ICON_180,sizeof(CIELO_ICON_180));
+  });
+  web.on("/icon-512.png",HTTP_GET,[](){
+    if(!authorized())return;
+    web.send_P(200,"image/png",(PGM_P)CIELO_ICON_180,sizeof(CIELO_ICON_180));
+  });
   web.on("/manifest.webmanifest",HTTP_GET,[](){
     if(!authorized())return;
     web.send(200,"application/manifest+json; charset=utf-8",
-      "{\"name\":\"IWAGUMI CIELO\",\"short_name\":\"Cielo\",\"start_url\":\"/\",\"scope\":\"/\",\"display\":\"standalone\",\"background_color\":\"#0c0d0e\",\"theme_color\":\"#101213\"}"
+      "{\"name\":\"IWAGUMI CIELO\",\"short_name\":\"Cielo\",\"start_url\":\"/\",\"scope\":\"/\",\"display\":\"standalone\",\"background_color\":\"#0c0d0e\",\"theme_color\":\"#101213\",\"icons\":[{\"src\":\"/icon-180.png\",\"sizes\":\"180x180\",\"type\":\"image/png\"}]}"
     );
   });
 
