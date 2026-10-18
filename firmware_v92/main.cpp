@@ -726,6 +726,9 @@ void setup(){
   // La interfaz esta lista ANTES de inicializar BLE. Router deshabilitado al arrancar.
   preferences.begin("iwagumi-rgb",false);
   loadCurve();loadChiCurve();
+  // Si una prueba Chihiros se interrumpio por reinicio, AUTO tiene prioridad absoluta.
+  chRestorePending=preferences.getBool("chAutoRestore",false);
+  if(chRestorePending){chPhase=CH_RESTORE;chRetryAfter=0;chStatus="Reinicio: recuperar AUTO Chihiros";}
   // Nunca confiar en credenciales heredadas de versiones anteriores.
   preferences.remove("wifiSsid");preferences.remove("wifiPass");
   wifiSsid=preferences.getString("homeSsid","");
