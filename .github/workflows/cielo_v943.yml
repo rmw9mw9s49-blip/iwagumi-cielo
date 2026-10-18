@@ -159,7 +159,7 @@ jobs:
           assert 'mbedtls_sha256_finish_ret' in cloud
           assert roots.count('BEGIN CERTIFICATE')==2
           import re, subprocess, tempfile
-          certs=re.findall(r'-----BEGIN CERTIFICATE-----[\\s\\S]*?-----END CERTIFICATE-----',roots)
+          certs=re.findall(r'-----BEGIN CERTIFICATE-----.*?-----END CERTIFICATE-----',roots,re.S)
           assert len(certs)==2,len(certs)
           for cert in certs:
              with tempfile.NamedTemporaryFile(mode='w',suffix='.pem') as tf:
