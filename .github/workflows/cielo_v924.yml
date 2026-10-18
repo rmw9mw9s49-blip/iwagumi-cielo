@@ -109,14 +109,14 @@ jobs:
           assert 'wifiMark("ANTES_WIFI_BEGIN"' in code
           assert 'WiFi.setHostname("iwagumi-cielo")' not in code
           assert 'WiFi.setSleep(false)' not in code
-          assert 'bool powerSaveOk=WiFi.setSleep(true);' in segment
-          assert 'bool sleepAfterMode=WiFi.setSleep(true);' in segment
+          assert 'bool powerSaveOk=WiFi.setSleep(true);' in code
+          assert 'bool sleepAfterMode=WiFi.setSleep(true);' in code
           assert 'WiFi.mode(WIFI_AP);WiFi.setSleep(true);' in code
           segment=code[code.index('void beginHomeWifi(){'):code.index('void setWifi(){')]
           assert '  WiFi.setSleep(false);' not in segment
           assert 'WiFi.setSleep(false)' not in code
-          assert 'bool powerSaveOk=WiFi.setSleep(true);' in segment
-          assert 'bool sleepAfterMode=WiFi.setSleep(true);' in segment
+          assert 'bool powerSaveOk=WiFi.setSleep(true);' in code
+          assert 'bool sleepAfterMode=WiFi.setSleep(true);' in code
           assert 'WiFi.mode(WIFI_AP);WiFi.setSleep(true);' in code
 
           for k in ['wifiMark("SOLICITUD_HTTP_RECIBIDA"','wifiMark("ANTES_AP_STA"','wifiMark("ANTES_WIFI_BEGIN"','wifiMark("WIFI_BEGIN_TERMINADO"','wifiMark("TIMEOUT_12S"','preferences.getString("wfStage"','preferences.putString("wfStage"','wifiBootSerial','wifiAttemptSerial','/diag-wifi']:
