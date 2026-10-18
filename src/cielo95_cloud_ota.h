@@ -1,5 +1,5 @@
 #pragma once
-// CIELO 9.5.0. Instalación voluntaria directamente del GitHub público.
+// CIELO 9.5.1. Instalación voluntaria directamente del GitHub público.
 // HTTPS con validación CA y hostname + SHA-256 de contenido completo.
 // No acepta rutas arbitrarias, servidores del usuario ni uploads por este canal.
 // La clave anterior OTA sigue guardada para recuperación por navegador.
@@ -10,7 +10,7 @@
 #include "mbedtls/sha256.h"
 #include "cielo942_tls_root.h"
 
-static const char* CLOUD_CURRENT_VERSION="9.5.0";
+static const char* CLOUD_CURRENT_VERSION="9.5.1";
 static const char* CLOUD_MANIFEST_URL=
   "https://raw.githubusercontent.com/rmw9mw9s49-blip/iwagumi-cielo-updates-/main/latest.json";
 static const char* CLOUD_RAW_BASE=
