@@ -150,7 +150,7 @@ jobs:
           assert 'Version 9.4.4' in ui or 'Versión instalada: consultando' in ui
           assert 'id="otaInstalledVersion"' in ui
           assert 'id="otaPair"' in ui and 'id="otaInstall"' in ui
-          cloud=Path('src/cielo943_cloud_ota.h').read_text()
+          cloud=Path('src/cielo944_cloud_ota.h').read_text()
           stability=Path('src/cielo943_stability.h').read_text()
           roots=Path('src/cielo942_tls_root.h').read_text()
           assert 'CLOUD_CURRENT_VERSION="9.4.4"' in cloud
