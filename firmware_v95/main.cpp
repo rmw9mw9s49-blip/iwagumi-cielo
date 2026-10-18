@@ -276,6 +276,34 @@ bool parseCurve(const String &input,LightPoint *out,size_t &count){
   if(pos<input.length())return false;
   return scheduleValid(out,count);
 }
+// Migración única solicitada por usuario: el perfil intenso pasa a ser el predeterminado
+// incluso si hay curva pre-9.5 en NVS. Guardar copia para recuperación manual,
+// nunca repetir migración en arranques futuros (permite editar libremente).
+void cielo95MigrateIntensePreset(){
+ if(preferences.getBool("c95IntenseReady",false))return;
+ const String prior=serializeCurve();
+ if(prior.length()>0 && preferences.getString("c95PreviousCurve","").length()==0){
+   if(preferences.putString("c95PreviousCurve",prior)==0){
+     srvEvent("CURVA_ERROR","No se pudo respaldar la curva previa; migración cancelada");
+     return;
+   }
+ }
+ const size_t previousCount=curveCount;
+ LightPoint previous[MAX_POINTS];
+ for(size_t i=0;i<previousCount;i++)previous[i]=cieloSchedulePoints[i];
+ curveCount=DEFAULT_POINT_COUNT;
+ for(size_t i=0;i<curveCount;i++)cieloSchedulePoints[i]=DEFAULT_POINTS[i];
+ if(preferences.putString("curve31",serializeCurve())==0){
+   curveCount=previousCount;
+   for(size_t i=0;i<curveCount;i++)cieloSchedulePoints[i]=previous[i];
+   srvEvent("CURVA_ERROR","No se pudo guardar cielo intenso; se mantuvo curva anterior");
+   return;
+ }
+ preferences.putBool("c95IntenseReady",true);
+ preferences.putBool("pez94Active",true);
+ lastTick=0;
+ srvEvent("CURVA","CIELO 9.5: cielo intenso predeterminado; curva previa respaldada");
+}
 void loadCurve(){
   curveCount=DEFAULT_POINT_COUNT;
   for(size_t i=0;i<curveCount;i++)cieloSchedulePoints[i]=DEFAULT_POINTS[i];
@@ -1627,6 +1655,7 @@ void setup(){
   }
   loadCurve();loadChiCurve();
   srvInit();cieloStabilityBoot();
+  cielo95MigrateIntensePreset();
   stormLastReport=preferences.getString("stormReport","");
   stormRunNumber=preferences.getUInt("stormRun",0);
   if(preferences.getBool("stormInProgress",false)){
