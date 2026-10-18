@@ -4,7 +4,7 @@
 #include <esp_heap_caps.h>
 
 static const char* CIELO95_REPORT_SCHEMA="iwagumi-cielo-diagnostico-v1";
-static const char* CIELO95_FIRMWARE="9.5.0";
+static const char* CIELO95_FIRMWARE="9.5.1";
 static const size_t CIELO95_HISTORY_LIMIT=15500UL;
 
 String cielo95ReportJson(){
