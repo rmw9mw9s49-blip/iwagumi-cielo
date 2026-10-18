@@ -1628,7 +1628,7 @@ void chihirosTick(uint32_t now){
 void setup(){
   Serial.begin(115200);delay(250);
   led(18,0,0);
-  Serial.println("IWAGUMI CIELO V9.5.0: inicio");
+  Serial.println("IWAGUMI CIELO V9.5.1: inicio");
   // Iniciar en AP estable. Mantener modem sleep ACTIVADO para coexistencia BLE.
   // Captura USB 18/10: "Should enable WiFi modem sleep when both WiFi and Bluetooth are enabled".
   WiFi.persistent(false);WiFi.setAutoReconnect(false);
