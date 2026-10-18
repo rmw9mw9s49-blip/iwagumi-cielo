@@ -9,6 +9,8 @@ static uint32_t srvSampleAt=0,srvLastPvFrames=0,srvLastChFrames=0,srvLastPvError
 static uint32_t srvLastPvBatches=0,srvLastChWrites=0;
 static uint32_t srvChiLastFrameAt=0,srvChiGapMax=0,srvBootMs=0;
 static uint32_t srvEventsWritten=0,srvSamplesWritten=0,srvFsFailures=0;
+static bool srvHadHomeWifi=false;
+static uint32_t srvLowestHeap=0,srvWifiDropEvents=0;
 static const size_t SRV_MAX_FILE=180000;
 static const char *SRV_CURRENT="/servicio_actual.log",*SRV_PREVIOUS="/servicio_anterior.log";
 static bool otaReady=false,otaFailed=false,otaComplete=false,otaStarted=false;
@@ -41,7 +43,7 @@ void srvEvent(const String &tag,const String &message){
  srvWriteLine(line);
 }
 void srvInit(){
- srvBootMs=millis();
+ srvBootMs=millis();srvLowestHeap=ESP.getFreeHeap();
  // Montar sin formatear un historial ya existente; inicializar formato solo UNA vez.
  srvFsOk=LittleFS.begin(false);
  if(!srvFsOk && !preferences.getBool("srvFsFormatDone",false)){
@@ -61,6 +63,13 @@ void srvInit(){
 }
 void srvTick(){
  uint32_t current=millis();
+ if(ESP.getFreeHeap()<srvLowestHeap)srvLowestHeap=ESP.getFreeHeap();
+ bool up=(WiFi.status()==WL_CONNECTED);
+ if(srvHadHomeWifi&&!up){
+   srvWifiDropEvents++;
+   srvEvent("WIFI","Desconexion del router doméstico");
+ }
+ srvHadHomeWifi=up;
  bool pressed=(digitalRead(CIELO94_BUTTON)==LOW);
  if(pressed&&!otaPressedPreviously)otaPressStart=current;
  if(pressed && current-otaPressStart>=2000UL && (int32_t)(otaPairWindowUntil-current)<=0
@@ -75,6 +84,8 @@ void srvTick(){
  uint32_t now=millis();
  if(now-srvSampleAt<60000UL)return;
  uint32_t elapsed=now-srvSampleAt;srvSampleAt=now;
+ uint32_t chiGap=(stormChiMaxGapMs>chEveningMaxGap?stormChiMaxGapMs:chEveningMaxGap);
+ if(chiGap>srvChiGapMax)srvChiGapMax=chiGap;
  String line=String("MINUTO ms=")+elapsed
    +" pv_lotes="+String(txBatches-srvLastPvBatches)
    +" pv_tramas="+String(txFrames-srvLastPvFrames)
@@ -83,7 +94,8 @@ void srvTick(){
    +" fallos_pv="+String(bleFailures-srvLastPvErrors)
    +" fallos_ch="+String(chFailures-srvLastChErrors)
    +" max_gap_ch_ms="+String(srvChiGapMax)
-   +" heap="+String(ESP.getFreeHeap())
+   +" heap="+String(ESP.getFreeHeap())+" min_heap="+String(srvLowestHeap)
+   +" wifi_drops="+String(srvWifiDropEvents)
    +" wifi="+String(WiFi.status()==WL_CONNECTED?1:0)
    +" storm="+String(stormActive?1:0)
    +" restauracion="+String(chRestorePending?1:0);
@@ -102,6 +114,7 @@ String srvReport(bool onlyErrors=false){
  out+="Fecha: "+srvTime()+"\nFirmware 9.4.0\n";
  out+="Uptime(s): "+String(millis()/1000UL)+"; Reset motivo: "+String(int(esp_reset_reason()))+"\n";
  out+="ESP32 heap="+String(ESP.getFreeHeap())+"; FS="+String(srvFsOk?"OK":"NO")+
+   "; RAM_min="+String(srvLowestHeap)+"; wifi_caidas="+String(srvWifiDropEvents)+
    "; eventos desde arranque="+String(srvEventsWritten)+
    "; muestras="+String(srvSamplesWritten)+
    "; errores escritura FS="+String(srvFsFailures)+"\n";
