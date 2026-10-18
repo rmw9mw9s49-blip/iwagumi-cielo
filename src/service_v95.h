@@ -53,7 +53,7 @@ void srvInit(){
  pinMode(CIELO94_BUTTON,INPUT_PULLUP);
  srvEnabled=srvFsOk;
  if(srvFsOk){
-   srvEvent("INICIO",String("Firmware 9.5.0; causa reset=")+String(int(esp_reset_reason()))+
+   srvEvent("INICIO",String("Firmware 9.5.1; causa reset=")+String(int(esp_reset_reason()))+
       "; heap="+String(ESP.getFreeHeap())+"; version ATOMS3 ESP32-S3");
  }else Serial.println("[SERVICIO] LittleFS no disponible; diagnostico desde RAM");
  srvLastPvFrames=txFrames;srvLastChFrames=chWriteFrames;
@@ -110,8 +110,8 @@ void srvTick(){
 // El reporte no guarda ni publica contraseñas, identificadores WiFi ni tokens.
 String srvReport(bool onlyErrors=false){
  String out;out.reserve(14000);
- out+="IWAGUMI CIELO 9.5.0 - SERVICIO TECNICO\n";
- out+="Fecha: "+srvTime()+"\nFirmware 9.5.0\n";
+ out+="IWAGUMI CIELO 9.5.1 - SERVICIO TECNICO\n";
+ out+="Fecha: "+srvTime()+"\nFirmware 9.5.1\n";
  out+="Uptime(s): "+String(millis()/1000UL)+"; Reset motivo: "+String(int(esp_reset_reason()))+"\n";
  out+="ESP32 heap="+String(ESP.getFreeHeap())+"; FS="+String(srvFsOk?"OK":"NO")+
    "; RAM_min="+String(srvLowestHeap)+"; wifi_caidas="+String(srvWifiDropEvents)+
@@ -162,7 +162,7 @@ void srvDownloadRoute(){
 }
 void srvStatusRoute(){
  if(!authorized())return;
- String s="{\"version\":\"9.5.0\",\"filesystem\":"+boolStr(srvFsOk)
+ String s="{\"version\":\"9.5.1\",\"filesystem\":"+boolStr(srvFsOk)
    +",\"uptime\":"+String(millis()/1000UL)
    +",\"samples\":"+String(srvSamplesWritten)
    +",\"events\":"+String(srvEventsWritten)
