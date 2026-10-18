@@ -194,6 +194,11 @@ void otaUploadComplete();
 void cloudStatusRoute();
 void cloudCheckRoute();
 void cloudInstallRoute();
+void cieloEnter(uint32_t phase);
+void cieloLeave();
+void cieloPulse();
+void cieloStabilityBoot();
+void cieloHealthRoute();
 void pez94Apply();
 void pez94Restore();
 void chLiveDisable();
@@ -697,6 +702,7 @@ void startWeb(){
   web.on("/api/updates/status",HTTP_GET,cloudStatusRoute);
   web.on("/api/updates/check",HTTP_GET,cloudCheckRoute);
   web.on("/api/updates/install",HTTP_POST,cloudInstallRoute);
+  web.on("/api/health",HTTP_GET,cieloHealthRoute);
   web.on("/api/pez/cielo94/apply",HTTP_POST,pez94Apply);
   web.on("/api/pez/cielo94/restore",HTTP_POST,pez94Restore);
   web.on("/api/chihiros/live/stop",HTTP_POST,chLiveDisable);
@@ -1595,7 +1601,7 @@ void setup(){
     preferences.putString("wfResult",wifiLastResult);
   }
   loadCurve();loadChiCurve();
-  srvInit();
+  srvInit();cieloStabilityBoot();
   stormLastReport=preferences.getString("stormReport","");
   stormRunNumber=preferences.getUInt("stormRun",0);
   if(preferences.getBool("stormInProgress",false)){
@@ -1634,6 +1640,7 @@ void setup(){
   Serial.println("Panel: http://192.168.4.1 (no hay ordenes hasta sincronizar hora)");
 }
 void loop(){
+  cieloPulse();
   web.handleClient();
   srvTick();
   uint32_t now=millis();
