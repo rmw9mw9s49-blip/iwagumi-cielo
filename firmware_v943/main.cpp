@@ -1077,14 +1077,19 @@ void chEveningTick(uint32_t now){
  bool force=!chLiveHasSample || millis()-chLiveLastSent>=CH_LIVE_HEARTBEAT_MS;
  if(!force && r==chLiveR && g==chLiveG && b==chLiveB)return;
  uint32_t started=millis();
- if(!chConnect()){
+ cieloEnter(20);
+ bool chConnected=chConnect();
+ cieloLeave();
+ if(!chConnected){
    chEveningErrors++;chLiveFailures++;chDisconnect();chEndEvening("conexión BLE");return;
  }
  // Restauracion post-reinicio antes de modificar la Chihiros.
  if(!chRestorePending){preferences.putBool("chAutoRestore",true);chRestorePending=true;}
  uint32_t frames0=chWriteFrames;
  chFramePauseMs=35;
+ cieloEnter(21);
  bool sent=chSendGradual(r,g,b,force);
+ cieloLeave();
  if(!sent){
    chEveningErrors++;chLiveFailures++;chDisconnect();chEndEvening("envío BLE");return;
  }
@@ -1492,7 +1497,10 @@ void chihirosTick(uint32_t now){
   if(chRetryAfter && (int32_t)(now-chRetryAfter)<0)return;
   chRetryAfter=now+15000UL;
   chAutoAttempts++;
-  if(!chConnect() || !chAuto()){
+  cieloEnter(22);
+  bool chAutoReady=chConnect() && chAuto();
+  cieloLeave();
+  if(!chAutoReady){
    chFailures++;chDisconnect();
    srvEvent("ERROR_AUTO","AUTO Chihiros pendiente; retry 15 s");
    chStatus="ERROR: AUTO no confirmado; reintentando cada 15 segundos";return;
