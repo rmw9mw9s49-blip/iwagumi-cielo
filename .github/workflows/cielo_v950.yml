@@ -1,0 +1,101 @@
+name: IWAGUMI CIELO 9.5.0 - Informe maestro y GitHub privado
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'firmware_v950/**'
+      - 'src/ui_v950.h'
+      - 'src/service_v950.h'
+      - 'src/cielo95_master.h'
+      - 'src/cielo95_gts_root.h'
+      - 'src/cielo950_cloud_ota.h'
+      - 'relay-cloudflare/**'
+      - 'platformio_v950.ini'
+      - '.github/workflows/cielo_v950.yml'
+jobs:
+  compilar:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 35
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Instalar PlatformIO
+        run: python -m pip install "platformio==6.1.18" "esptool==4.8.1"
+      - name: Comprobar interfaz, informe y enlace privado
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          import re, subprocess, tempfile
+          fw=Path('firmware_v950/main.cpp').read_text()
+          ui=Path('src/ui_v950.h').read_text()
+          master=Path('src/cielo95_master.h').read_text()
+          service=Path('src/service_v950.h').read_text()
+          root=Path('src/cielo95_gts_root.h').read_text()
+          cloud=Path('src/cielo950_cloud_ota.h').read_text()
+          relay=Path('relay-cloudflare/worker.mjs').read_text()
+          for marker in ['/api/master/report','/api/master/status','/api/master/config',
+                         '/api/master/sync','masterBoot();','masterTick();',
+                         'pez95DefaultsReady','src/ui_v950.h','src/cielo95_master.h']:
+            assert marker in fw,marker
+          for marker in ['id="masterPanel"','id="masterOpen"','id="masterDownload"',
+                         'id="masterSync"','id="masterUrl"','id="masterSave"',
+                         'id="chNightOn"','id="chNightOff"',
+                         'id="viewLight"','id="viewCurves"','id="viewService"']:
+            assert marker in ui,marker
+          assert 'id="laboratorio94"' not in ui
+          assert 'id="pez94Panel"' not in ui
+          assert 'Aplicar colores intensos 9.4' not in ui
+          assert 'IWAGUMI CIELO 9.5 - INFORME MAESTRO UNICO' in master
+          assert 'setCACert(CIELO95_GTS_R4)' in master
+          assert 'xTaskCreatePinnedToCore(masterTask' in master
+          assert 'GH_DIAGNOSTIC_TOKEN' in relay and 'CIELO_DEVICE_TOKEN' in relay
+          assert 'GH_DIAGNOSTIC_TOKEN' not in master
+          assert 'setInsecure' not in cloud and 'setInsecure' not in master
+          assert 'CLOUD_CURRENT_VERSION="9.5.0"' in cloud
+          assert 'otaHasKey()' in service and 'Update.begin(UPDATE_SIZE_UNKNOWN,U_FLASH)' in service
+          cert=re.search(r'-----BEGIN CERTIFICATE-----.*?-----END CERTIFICATE-----',root,re.S)
+          assert cert,'Certificado GTS no incluido'
+          with tempfile.NamedTemporaryFile(mode='w',suffix='.pem') as temp:
+            temp.write(cert.group());temp.flush()
+            check=subprocess.run(['openssl','x509','-in',temp.name,'-noout','-subject'],
+                                 capture_output=True,text=True)
+            assert check.returncode==0,check.stderr
+            assert 'GTS Root R4' in check.stdout
+          html=re.search(r'<script>(.*?)</script>',ui,re.S)
+          assert html
+          Path('/tmp/cielo95.js').write_text(html.group(1))
+          PY
+          node --check /tmp/cielo95.js
+          node --check relay-cloudflare/worker.mjs
+      - name: Verificar curvas y restauracion Chihiros
+        run: |
+          g++ -std=c++11 -Isrc test/test_schedule.cpp -o /tmp/test_curve
+          /tmp/test_curve
+      - name: Compilar aplicacion completa
+        run: python -m platformio run -c platformio_v950.ini -e cielo_v950
+      - name: Validar BIN de OTA
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          import hashlib
+          app=Path('.pio/build/cielo_v950/firmware.bin').read_bytes()
+          assert app[0]==0xe9, 'Cabecera ESP32 invalida'
+          assert 500000<len(app)<3300000,(len(app))
+          name='IWAGUMI_CIELO_V950_SOLO_APLICACION.bin'
+          Path(name).write_bytes(app)
+          print(name,len(app),'sha256=',hashlib.sha256(app).hexdigest())
+          Path('CIELO_950_SHA256.txt').write_text(hashlib.sha256(app).hexdigest()+'  '+name+'\n')
+          PY
+      - name: Entregar firmware app-only sin borrar NVS
+        uses: actions/upload-artifact@v4
+        with:
+          name: CIELO_950_BIN_INFORME_MAESTRO
+          path: |
+            IWAGUMI_CIELO_V950_SOLO_APLICACION.bin
+            CIELO_950_SHA256.txt
+          if-no-files-found: error
+          retention-days: 90
