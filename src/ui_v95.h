@@ -121,7 +121,7 @@ static const char UI_HTML[] PROGMEM = R"IWAGUMI_UI(<!DOCTYPE html>
 <p id="stormStatus">Solo se puede iniciar entre las 15:40 y las 21:00. Nunca automáticamente.</p>
 <p id="stormMetrics">Bluetooth de las dos luces coordinado; los relámpagos duran ~3 s y no son destellos blancos intensos.</p>
 <p id="stormRestore" style="font-size:13px">Recuperación de ambas luces: pendiente de primera prueba.</p>
-<div class="liveButtons" style="margin-top:9px"><button id="stormReportOpen">Ver informe de diagnóstico</button><button id="stormReportCopy">Copiar informe</button></div>
+<p style="font-size:12px;opacity:.8">La tormenta y su recuperación quedan registradas en el Informe Maestro de Servicio.</p>
 <p style="font-size:12px;opacity:.78">Conserva el último informe al finalizar e incluso si el ATOM se reinicia. También puedes guardar el texto desde Safari. El informe distingue órdenes BLE transmitidas de cambios físicos verificados.</p>
 <p>El sonido sale únicamente de Safari en el iPhone si lo activas y mantienes esta página abierta. El ATOM no tiene altavoz. Si se interrumpe la prueba, el ATOM solicita AUTO a Chihiros y recupera la curva habitual de Pez Verde.</p>
 </details></main>
@@ -655,6 +655,6 @@ $('diagSaveCloud').onclick=diagSaveCloudUi;
 $('diagDisableCloud').onclick=diagDisableCloudUi;
 $('serviceRefresh').onclick=serviceRefresh;
 $('otaPair').onclick=otaPairUi;$('otaInstall').onclick=otaInstallUi;$('cloudCheck').onclick=cloudCheckUi;$('cloudInstall').onclick=cloudInstallUi;
-$('stormOn').onclick=stormStartUi;$('stormOff').onclick=stormStopUi;$('stormSound').onclick=toggleStormSound;$('stormTestSound').onclick=stormTestSoundUi;$('stormReportOpen').onclick=()=>window.open('/api/storm/report','_blank');$('stormReportCopy').onclick=stormCopyReport;$('scrub').oninput=e=>{state.scrub=Number(e.target.value);state.preview=state.scrub;render()};$('resetTime').onclick=()=>{state.scrub=currentClock();state.preview=null;$('scrub').value=state.scrub;render()};$('modal').onclick=e=>{if(e.target===$('modal'))close()};document.addEventListener('keydown',e=>{if(e.key==='Escape')close()});state.scrub=currentClock();$('scrub').value=state.scrub;render();sync();serviceRefresh();setInterval(()=>{if(!state.preview){state.scrub=currentClock();$('scrub').value=state.scrub}sync()},6000)}
+$('stormOn').onclick=stormStartUi;$('stormOff').onclick=stormStopUi;$('stormSound').onclick=toggleStormSound;$('stormTestSound').onclick=stormTestSoundUi;$('scrub').oninput=e=>{state.scrub=Number(e.target.value);state.preview=state.scrub;render()};$('resetTime').onclick=()=>{state.scrub=currentClock();state.preview=null;$('scrub').value=state.scrub;render()};$('modal').onclick=e=>{if(e.target===$('modal'))close()};document.addEventListener('keydown',e=>{if(e.key==='Escape')close()});state.scrub=currentClock();$('scrub').value=state.scrub;render();sync();serviceRefresh();setInterval(()=>{if(!state.preview){state.scrub=currentClock();$('scrub').value=state.scrub}sync()},6000)}
 window.addEventListener('DOMContentLoaded',init);
 </script></body></html>)IWAGUMI_UI";
