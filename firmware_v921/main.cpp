@@ -24,7 +24,7 @@
 #include <esp32-hal-rgb-led.h>
 #include "../src/schedule_core.h"
 #include "../chihiros_experimental/chihiros_protocol.h"
-#include "../src/ui_v921.h"
+#include "../src/ui_v92.h"
 #include "../src/ui_v9_icon.h"
 
 static const char *AP_NAME="Iwagumi-RGB";
@@ -462,9 +462,28 @@ void chihirosStop(){
   chStatus="Regreso inmediato a AUTO solicitado";
   web.send(200,"text/plain; charset=utf-8","Recuperando programa AUTO de Chihiros.");
 }
+// Pantalla de diagnostico independiente, incluso cuando el iPhone pierde el AP.
+void wifiDiagnosticPage(){
+ if(!authorized())return;
+ String d="IWAGUMI CIELO 9.2.1 - DIAGNOSTICO WIFI\n\n";
+ d+="Ultima fase: "+wifiStage+"\n";
+ d+="Ultimo resultado: "+wifiLastResult+"\n";
+ d+="Motivo Wi-Fi: "+String(wifiFailureReason?wifiFailureReason:wifiEventReason)+"\n";
+ d+="Arranques: "+String(wifiBootSerial)+"\n";
+ d+="Intentos acumulados: "+String(wifiAttemptSerial)+"\n";
+ d+="Ultimo reinicio: "+String(int(esp_reset_reason()))+" (4 = PANIC)\n";
+ d+="Segundos encendido: "+String(millis()/1000)+"\n";
+ d+="RAM libre: "+String(ESP.getFreeHeap())+" bytes\n";
+ d+="AP activo: "+boolStr(wifiApOk)+"\n";
+ d+="Router conectado: "+boolStr(WiFi.status()==WL_CONNECTED)+"\n";
+ d+="Estado: "+wifiStatus+"\n";
+ d+="\nNo muestra SSID ni contrasena. Guarda una captura para diagnosticar.\n";
+ web.send(200,"text/plain; charset=utf-8",d);
+}
 void startWeb(){
   web.on("/",HTTP_GET,[](){if(!authorized())return;web.send_P(200,"text/html; charset=utf-8",UI_HTML);});
   web.on("/api/status",HTTP_GET,status);
+  web.on("/diag-wifi",HTTP_GET,wifiDiagnosticPage);
   web.on("/api/save",HTTP_POST,saveCurve);
   web.on("/api/reset",HTTP_POST,resetCurve);
   web.on("/api/chihiros/curve",HTTP_POST,saveChiCurve);
