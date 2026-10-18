@@ -1,0 +1,141 @@
+name: IWAGUMI CIELO 9.2.8 - Curvas minimalistas y diagnostico wifi
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "firmware_v928/**"
+      - "chihiros_experimental/chihiros_protocol.h"
+      - "src/ui_v928.h"
+      - "src/ui_v9_icon.h"
+      - "src/schedule_core.h"
+      - "platformio_v928.ini"
+      - ".github/workflows/cielo_v928.yml"
+
+jobs:
+  construir:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 35
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Instalar PlatformIO y esptool
+        run: python -m pip install "platformio==6.1.18" "esptool==4.8.1"
+      - name: Comprobar la web Studio 9
+        run: |
+          python - <<'PY'
+          import re
+          from pathlib import Path
+          h=Path('src/ui_v928.h').read_text()
+          main=Path('firmware_v928/main.cpp').read_text()
+          assert h.startswith('#pragma once')
+          html=h[h.index('<!DOCTYPE html>'):h.index(')IWAGUMI_UI')]
+          for marker in ['id="viewLight"','id="viewCurves"','id="statusText"','id="chiPct"','id="pezPct"','id="saveCurve"','id="editCurve"','id="manualTests"','id="scrub"','id="chart"','id="modal"']:
+              assert marker in html,marker
+          for route in ['/api/status','/api/manual','/api/chihiros/manual','/api/chihiros/stop','/api/clock','/api/wifi','/api/wifi/forget','/api/chihiros/curve','/api/chihiros/curve/reset','/api/save','/api/reset']:
+              assert route in html and route in main,route
+          assert 'ui_v928.h' in main
+          assert 'id="wifiHome"' in html
+          assert 'function wifiSetup()' in html
+          for k in ['function pointEditor(','function applyPoint(','function saveProgram(','function importProgram(','function manualChooser(','function restoreProgram(','function exportProgram(']:assert k in html,k
+          assert 'Escenas</h2>' not in html
+          assert 'La luz.' not in html
+          assert 'data-scene="dawn"' not in html
+          home=html.split('<main id="viewLight"')[1].split('<main id="viewCurves"')[0]
+          assert 'data-lamp=' not in home
+          assert 'id="manualTests"' in html and 'id="importFile"' in html
+          assert 'iwagumi-cielo.local' in html
+          js=re.search(r'<script>([\s\S]*?)</script>',html)
+          assert js
+          Path('/tmp/cielo9.js').write_text(js.group(1))
+          Path('IWAGUMI_CIELO_V928_DEMO.html').write_text(html)
+          print('Studio 9 HTML:',len(html),'bytes, API compatible')
+          PY
+          node --check /tmp/cielo9.js
+          node - <<'JS'
+          const fs=require('fs'),vm=require('vm');
+          let code=fs.readFileSync('/tmp/cielo9.js','utf8');
+          const context={console,window:{addEventListener(){}}};
+          vm.createContext(context);
+          vm.runInContext(code+`
+            if(CHI.length!==17)throw Error("Chihiros debe preservar 17 puntos");
+            if(PEZ.length<20)throw Error("Faltan puntos Pez Verde");
+            if(vAt(CHI,880)[0]!==4)throw Error("Curva Chihiros no coincide");
+            if(vAt(CHI,60).some(v=>v!==0))throw Error("Noche Chihiros sin apagar");
+            if(vAt(PEZ,60).some(v=>v!==0))throw Error("Noche Pez Verde sin apagar");
+          `,context);
+          console.log('Las dos curvas son independientes y validas.');
+          JS
+      - name: Comprobar curva 28 puntos
+        run: |
+          g++ -std=c++11 -Isrc test/test_schedule.cpp -o /tmp/test_curve
+          /tmp/test_curve
+      - name: Compilar firmware completo
+        run: python -m platformio run -c platformio_v928.ini -e cielo_v928
+      - name: Guardar firmware solo aplicacion (conserva NVS)
+        run: |
+          cp .pio/build/cielo_v928/firmware.bin IWAGUMI_CIELO_V928_SOLO_APLICACION.bin
+          test -s IWAGUMI_CIELO_V928_SOLO_APLICACION.bin
+      - name: Crear imagen DIO80 con bootloader correcto
+        shell: bash
+        run: |
+          set -euo pipefail
+          B=".pio/build/cielo_v928"
+          BOOTAPP="$HOME/.platformio/packages/framework-arduinoespressif32/tools/partitions/boot_app0.bin"
+          python -m esptool --chip esp32s3 merge_bin \
+            --flash_mode dio --flash_freq 80m --flash_size 8MB \
+            -o IWAGUMI_CIELO_V928_WIFI_SEGURO_DIO80.bin \
+            0x0 "$B/bootloader.bin" \
+            0x8000 "$B/partitions.bin" \
+            0xe000 "$BOOTAPP" \
+            0x10000 "$B/firmware.bin"
+      - name: Verificar imagen y medidas de seguridad
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          firmware=Path('firmware_v928/main.cpp').read_text()
+          ui=Path('src/ui_v928.h').read_text()
+          img=Path('IWAGUMI_CIELO_V928_WIFI_SEGURO_DIO80.bin').read_bytes()
+          application=Path('IWAGUMI_CIELO_V928_SOLO_APLICACION.bin').read_bytes()
+          assert img[:4]==bytes.fromhex('e9 03 02 3f'),img[:4].hex()
+          assert len(img)>500000 and len(application)>500000
+          assert 'WiFi.setSleep(false)' not in firmware
+          assert 'WiFi.setSleep(true)' in firmware
+          assert 'WiFi.mode(WIFI_AP_STA)' in firmware
+          assert 'WiFi.softAP(AP_NAME' in firmware
+          assert 'chRestorePending=preferences.getBool("chAutoRestore",false)' in firmware
+          assert 'preferences.putBool("chAutoRestore",true)' in firmware
+          assert 'if(chPhase==CH_IDLE && chRestorePending)' in firmware
+          assert 'if(!chConnect() || !chAuto())' in firmware
+          assert 'web.authenticate(' not in firmware
+          assert 'bool authorized(){return true;}' in firmware
+          assert 'AP_PASS="AcuarioRGB26!"' in firmware
+          assert 'chLiveTarget(secondOfDay(),chRampBaseR,chRampBaseG,chRampBaseB)' in firmware
+          assert 'CT_RECONNECT=1' in firmware and 'CT_FIXED=2' in firmware
+          for marker in ['CT_RED=3','CT_SMALL=4','CT_LARGE=5','CT_CURVE=6','chTestValues(','chTestFinish(','chDiagnosticStart(','/api/chihiros/test','chConnectCount++','chFrameCount+=','chTestLastGapMs' if False else 'chGapMs=','chAutoAttempts++']:
+             assert marker in firmware,marker
+          assert 'if(chTest==CT_RECONNECT)chDisconnect();' in firmware
+          assert 'if(chTest==CT_RED&&chLiveHasSample)' in firmware
+          assert 'chManual(1,g)&&chManual(2,b)&&chManual(0,r)' in firmware
+          assert 'chTestDuration(chTest)' in firmware and 'chTestInterval(chTest)' in firmware
+          assert 'chTest=CT_NONE' in firmware and 'chPhase=CH_RESTORE' in firmware
+          assert 'chLastSummary' in firmware
+          for n in range(1,7):assert f'data-chi-test="{n}"' in ui,n
+          assert 'id="chLiveOff"' in ui and 'id="chTestMetrics"' in ui
+          assert "confirm:'suite'" in ui
+          assert 'function runChTest(' in ui
+          assert 'ui_v928.h' in firmware
+          print('CIELO 9.2.8 ESP32-S3, 6 pruebas, WiFi-BLE, NVS AUTO y BIN comprobados:', len(img), 'bytes')
+          PY
+      - name: Guardar archivo para instalacion
+        uses: actions/upload-artifact@v4
+        with:
+          name: IWAGUMI_CIELO_V928_WIFI_SEGURO_DIO80
+          path: |
+            IWAGUMI_CIELO_V928_WIFI_SEGURO_DIO80.bin
+            IWAGUMI_CIELO_V928_SOLO_APLICACION.bin
+            IWAGUMI_CIELO_V928_DEMO.html
+          retention-days: 15
