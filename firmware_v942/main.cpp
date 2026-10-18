@@ -9,6 +9,8 @@
  */
 #include <Arduino.h>
 #include <WiFi.h>
+#include <WiFiClientSecure.h>
+#include <HTTPClient.h>
 #include <ESPmDNS.h>
 #include <esp_system.h>
 #include <WebServer.h>
