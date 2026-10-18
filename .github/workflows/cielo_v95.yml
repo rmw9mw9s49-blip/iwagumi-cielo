@@ -61,7 +61,15 @@ jobs:
           Path('/tmp/cielo95.js').write_text(ui.split('<script>')[-1].split('</script>')[0])
           subprocess.run(['node','--check','/tmp/cielo95.js'],check=True)
           subprocess.run(['node','--check','cloudflare/cielo-diagnostico-worker.mjs'],check=True)
-          assert '9.5.0' in ui and '9.5.0' in main
+          assert '9.5.1' in ui and '9.5.1' in main
+
+          # UX: un informe y ningún selector de presets obsoletos
+          for old in ['id="pez94On"','id="pez94Off"','id="laboratorio94"','id="manualTests"','id="chi931On"']:
+             assert old not in ui,old
+          assert 'My Chihiros · AUTO' in ui and 'Probar control CIELO' in ui
+          assert 'const PEZ=[[870,210,0,145,0]' in ui
+          assert 'cielo95MigrateIntensePreset' in main
+          assert 'c95IntenseReady' in main and 'c95PreviousCurve' in main
           assert 'board_build.partitions = default_8MB.csv' in Path('platformio_v95.ini').read_text()
           print("Interfaz, traza, certificado TLS, contrato de informe y relay válidos")
           PY
