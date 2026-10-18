@@ -65,6 +65,8 @@ jobs:
           assert 'board_build.partitions = default_8MB.csv' in Path('platformio_v95.ini').read_text()
           print("Interfaz, traza, certificado TLS, contrato de informe y relay válidos")
           PY
+      - name: Probar firma HMAC y almacenamiento privado del relay
+        run: node cloudflare/test-relay.mjs
       - name: Compilar firmware C124 OTA
         run: |
           pio run -c platformio_v95.ini
