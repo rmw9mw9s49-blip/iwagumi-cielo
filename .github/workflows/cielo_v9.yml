@@ -6,6 +6,7 @@ on:
       - "firmware_v9/**"
       - "chihiros_experimental/chihiros_protocol.h"
       - "src/ui_v9.h"
+      - "src/ui_v9_icon.h"
       - "src/schedule_core.h"
       - "platformio_v9.ini"
       - ".github/workflows/cielo_v9.yml"
@@ -64,6 +65,10 @@ jobs:
           /tmp/test_curve
       - name: Compilar firmware completo
         run: python -m platformio run -c platformio_v9.ini -e cielo_v9
+      - name: Guardar firmware solo aplicacion (conserva NVS)
+        run: |
+          cp .pio/build/cielo_v9/firmware.bin IWAGUMI_CIELO_V9_SOLO_APLICACION.bin
+          test -s IWAGUMI_CIELO_V9_SOLO_APLICACION.bin
       - name: Crear imagen DIO80 con bootloader correcto
         shell: bash
         run: |
@@ -105,6 +110,9 @@ jobs:
           assert 'chHoldUntil=millis()+CH_PREVIEW_MS' in code
           assert 'preferences.putBool("chAutoRestore",true)' in code
           assert 'web.on("/manifest.webmanifest"' in code
+          assert 'web.on("/icon-180.png"' in code
+          assert 'ui_v9_icon.h' in code
+          assert 'if(!chRestorePending){' in code
           print("Imagen validada, DIO80 y recuperacion AUTO; bytes",len(img))
           PY
       - name: Guardar archivo para instalacion
@@ -113,5 +121,6 @@ jobs:
           name: IWAGUMI_CIELO_V9_WIFI_SEGURO_DIO80
           path: |
             IWAGUMI_CIELO_V9_WIFI_SEGURO_DIO80.bin
+            IWAGUMI_CIELO_V9_SOLO_APLICACION.bin
             IWAGUMI_CIELO_V9_DEMO.html
           retention-days: 15
