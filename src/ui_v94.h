@@ -102,7 +102,7 @@ static const char UI_HTML[] PROGMEM = R"IWAGUMI_UI(<!DOCTYPE html>
 </section>
 <section class="livePanel"><strong>Actualización OTA · sin cable</strong>
 <p><b>Versión instalada: 9.4</b>. Descarga el nuevo archivo BIN en el iPhone, selecciónalo aquí y el ATOM lo instalará por Wi-Fi sin Mac. Las curvas guardadas permanecen en NVS.</p>
-<p>Primero se activa una clave OTA desde la red protegida <b>Iwagumi-RGB</b> y la dirección <b>192.168.4.1</b>. Después puedes actualizar desde tu red doméstica.</p>
+<p>Para activar OTA por primera vez: conéctate a <b>Iwagumi-RGB</b>, abre <b>192.168.4.1</b>, mantén pulsado durante <b>2 segundos el botón físico del ATOMS3 Lite</b>, y antes de dos minutos configura una clave OTA de al menos 12 caracteres. Después podrás instalar versiones nuevas desde tu iPhone en la red doméstica, eligiendo el archivo BIN.</p>
 <label style="display:block;margin:8px 0 4px" for="otaSecret">Clave de actualizaciones (mínimo 12 caracteres)</label>
 <input id="otaSecret" type="password" autocomplete="off" placeholder="Clave OTA elegida por ti" style="width:100%;padding:12px;border-radius:11px;background:#171a1e;color:white;border:1px solid #505256">
 <div class="liveButtons" style="margin-top:10px"><button id="otaPair">Configurar clave desde Iwagumi-RGB</button></div>
@@ -473,7 +473,7 @@ async function serviceCopy(onlyErrors){
 async function otaPairUi(){
  const key=$('otaSecret').value;
  if(key.length<12||key.length>64)return toast('Clave: de 12 a 64 caracteres');
- if(!confirm('La configuración inicial solo funciona desde el Wi-Fi Iwagumi-RGB, conectado a 192.168.4.1. Guarda bien la clave OTA: si la olvidas, requerirá recuperación por USB. ¿Configurar ahora?'))return;
+ if(!confirm('La configuración inicial necesita conectarte a Iwagumi-RGB (192.168.4.1) y mantener el botón físico del ATOM 2 segundos. Guarda bien la clave OTA: si la olvidas, requerirá recuperación por USB. ¿Configurar ahora?'))return;
  try{
   await api('/api/ota/pair',{key});
   toast('Clave OTA guardada');await serviceRefresh()
