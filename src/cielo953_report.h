@@ -33,7 +33,12 @@ String cielo95ReportJson(){
  out+="\"home_wifi_connected\":"+boolStr(WiFi.status()==WL_CONNECTED)+",";
  out+="\"ap_enabled\":"+boolStr((WiFi.getMode()&WIFI_AP)!=0)+",";
  out+="\"wifi_disconnects\":"+String(srvWifiDropEvents)+",";
- out+="\"wifi_rssi_dbm\":"+String(WiFi.status()==WL_CONNECTED?WiFi.RSSI():0);
+ out+="\"wifi_rssi_dbm\":"+String(WiFi.status()==WL_CONNECTED?WiFi.RSSI():0)+",";
+ out+="\"wifi_last_stage\":\""+cloudJsonEscape(wifiStage)+"\",";
+ out+="\"wifi_last_result\":\""+cloudJsonEscape(wifiLastResult)+"\",";
+ out+="\"wifi_last_reason\":"+String(wifiFailureReason?wifiFailureReason:wifiEventReason)+",";
+ out+="\"wifi_recovery_attempts\":"+String(wifiRecoveryAttempts)+",";
+ out+="\"wifi_recovery_limit\":"+String(WIFI_AUTO_RECOVERY_LIMIT);
  out+="},";
  out+="\"lighting\":{";
  out+="\"pez_verde\":{";
