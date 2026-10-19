@@ -29,11 +29,11 @@ jobs:
           import re,subprocess,tempfile
           ui=Path('src/ui_v953.h').read_text()
           main=Path('firmware_v953/main.cpp').read_text()
-          report=Path('src/cielo952_report.h').read_text()
+          report=Path('src/cielo953_report.h').read_text()
           sync=Path('src/cielo953_cloud.h').read_text()
           worker=Path('cloudflare/cielo-diagnostico-worker.mjs').read_text()
           ca=Path('src/cielo95_cloud_ca.h').read_text()
-          assert 'src/cielo952_report.h' in main and 'src/cielo953_cloud.h' in main
+          assert 'src/cielo953_report.h' in main and 'src/cielo953_cloud.h' in main
           assert '/api/diagnostico/maestro' in main and '/api/diagnostico/nube/sincronizar' in main
           assert 'cielo95CloudTick()' in main and 'cieloPulse();' in main
           assert 'cielo95ReportJson()' in report and 'LittleFS.open(SRV_CURRENT' in report
