@@ -37,3 +37,21 @@ Fecha: 19/10/2026. Objetivo: revisión de las 08:30 (Europe/Madrid), preparació
 - Nota final al usuario con **qué está implementado y verificado** frente a **qué queda bloqueado por falta de fuentes y hardware**.
 
 Este documento contiene diagnóstico y plan; no representa firmware nuevo compilado.
+
+
+## Encargo ampliado 19/10/2026: revisión y compilación OTA solicitadas a las 08:30
+
+El usuario confirma que **ChatGPT generó el código fuente de CIELO 9.5.2 en el hilo anterior «Organizar versión 9.1»**, pero sospecha que no se guardó al llenarse dicho hilo. Su objetivo NO es solo una auditoría: solicita **versión compilada superior a 9.5.2, instalable desde el panel CIELO**, con muchas más mejoras sin perder la funcionalidad instalada.
+
+Prioridades:
+1. Intentar recuperar fielmente las fuentes/artefactos completos 9.5.2 del hilo, Library, conversación o repositorios. Las fuentes versionadas visibles en GitHub privado terminan en 9.2 y NO equivalen a 9.5.2. Las referencias a binarios 9.4.x o 9.5.1 tampoco son fuente completa de 9.5.2.
+2. Investigar el informe maestro nuevo: evento previo de HTTPS con heap mínimo 7716 B, wifi 0 caídas, reset reason 3 (no interpretar sin mapa), Pez Verde sin errores de envío pero sin ACK físico, Chihiros sin prueba. Añadir telemetría de memoria máxima y mínima antes/durante/después de red HTTPS, BLE, FS y OTA.
+3. Corregir el bug «Respuesta inesperada del relay»: HMAC y upload a GitHub ya funcionaron, pero el ACK JSON exitoso que devuelve Cloudflare no es aceptado por el firmware. Inspeccionar contrato real antes de cambiarlo, con tests; conservar HMAC y evitar retransmisiones infinitas/duplicadas.
+4. Endurecer Wi-Fi con reconexión backoff, timeout y recuperación; BLE Pez Verde con cola serializada, reconexión, tasas/latencias, brillo independiente, control de errores reales y retorno automático al programa; Chihiros siempre My Chihiros AUTO por defecto hasta pruebas físicas.
+5. Revisar watchdog sin bloqueos, integridad de FS/historial, parámetros de curva, sincronización hora/UTC, privacidad, tokens, diagnósticos claros y alertas relevantes.
+6. Añadir mejoras extras útiles: mediciones de latencia, capacidad y fragmentación RAM, control de tamaño de informes, estrategia anti-replay HMAC, métricas de sincronización, aceptación del informe confirmada y protección de secretos.
+7. Asegurar OTA desde CIELO: BIN ESP32-S3 C124 8 MB solo aplicación, compilación y tests CI, SHA-256, manifiesto con versión ESTRICTAMENTE superior a 9.5.2, comprobación de compatibilidad y rollback/recuperación.
+8. Si se recupera el fuente completo equivalente a 9.5.2, implementar y compilar con pruebas; no instalar ni activar modificaciones del acuario sin consentimiento del usuario. Si no se recupera, NO construir ni etiquetar 9.5.3 a partir de fuente vieja 9.2: entregar la limitación documentada junto con todas las correcciones seguras factibles del relay/tests y pasos para recuperar fuente.
+9. El token de GitHub que el usuario reveló en un chat es una credencial expuesta que requiere revocación/rotación; nunca publicarla ni guardarla en código.
+
+Estado: el código fuente íntegro 9.5.2 todavía no está localizado; diagnóstico e informe en GitHub verificados. La tarea de las 08:30 ejecutará esta revisión, pero no puede garantizarse una compilación funcional si no se recupera la base.
