@@ -49,7 +49,7 @@ String cielo95ReportJson(){
  out+="\"tx_frames\":"+String(txFrames)+",";
  out+="\"errors\":"+String(bleFailures)+",";
  out+="\"failure_streak\":"+String(pvFailureStreak)+",";
- out+="\"last_error\":\""+cloudJsonEscape(bleError)+"\"},
+ out+="\"last_error\":\""+cloudJsonEscape(bleError)+"\"},";
  out+="\"chihiros\":{";
  out+="\"cielo_night_enabled\":"+boolStr(chEveningEnabled)+",";
  out+="\"ble_active\":"+boolStr(chClient && chClient->isConnected())+",";
