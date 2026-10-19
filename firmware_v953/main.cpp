@@ -288,29 +288,22 @@ bool parseCurve(const String &input,LightPoint *out,size_t &count){
 // incluso si hay curva pre-9.5 en NVS. Guardar copia para recuperación manual,
 // nunca repetir migración en arranques futuros (permite editar libremente).
 void cielo95MigrateIntensePreset(){
+ // 9.5.3: NVS permite claves de MAXIMO 15 caracteres.
+ // c95PreviousCurve (16) fallaba al grabar y abortaba repetidamente.
+ // Se conserva la curva actual y su horario; no forzar preset nuevo.
  if(preferences.getBool("c95IntenseReady",false))return;
  const String prior=serializeCurve();
- if(prior.length()>0 && preferences.getString("c95PreviousCurve","").length()==0){
-   if(preferences.putString("c95PreviousCurve",prior)==0){
-     srvEvent("CURVA_ERROR","No se pudo respaldar la curva previa; migración cancelada");
+ if(prior.length()>0 && preferences.getString("c95PrevCurve","").length()==0){
+   if(preferences.putString("c95PrevCurve",prior)==0){
+     srvEvent("CURVA_ERROR","Sin espacio para respaldo NVS; curva vigente intacta");
      return;
    }
  }
- const size_t previousCount=curveCount;
- LightPoint previous[MAX_POINTS];
- for(size_t i=0;i<previousCount;i++)previous[i]=cieloSchedulePoints[i];
- curveCount=DEFAULT_POINT_COUNT;
- for(size_t i=0;i<curveCount;i++)cieloSchedulePoints[i]=DEFAULT_POINTS[i];
- if(preferences.putString("curve31",serializeCurve())==0){
-   curveCount=previousCount;
-   for(size_t i=0;i<curveCount;i++)cieloSchedulePoints[i]=previous[i];
-   srvEvent("CURVA_ERROR","No se pudo guardar cielo intenso; se mantuvo curva anterior");
+ if(!preferences.putBool("c95IntenseReady",true)){
+   srvEvent("CURVA_ERROR","No pudo marcar migracion; curva vigente intacta");
    return;
  }
- preferences.putBool("c95IntenseReady",true);
- preferences.putBool("pez94Active",true);
- lastTick=0;
- srvEvent("CURVA","CIELO 9.5: cielo intenso predeterminado; curva previa respaldada");
+ srvEvent("CURVA","CIELO 9.5.3: horario y curva original conservados, copia valida");
 }
 void loadCurve(){
   curveCount=DEFAULT_POINT_COUNT;
