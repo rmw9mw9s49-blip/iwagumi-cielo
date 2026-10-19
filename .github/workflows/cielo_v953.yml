@@ -84,7 +84,7 @@ jobs:
           assert 'My Chihiros · AUTO' in ui and 'Probar control CIELO' in ui
           assert 'const PEZ=[[870,210,0,145,0]' in ui
           assert 'cielo95MigrateIntensePreset' in main
-          assert 'c95IntenseReady' in main and 'c95PreviousCurve' in main
+          assert 'c95IntenseReady' in main and 'c95PrevCurve' in main
           assert 'board_build.partitions = default_8MB.csv' in Path('platformio_v953.ini').read_text()
           print("Interfaz, traza, certificado TLS, contrato de informe y relay válidos")
           PY
